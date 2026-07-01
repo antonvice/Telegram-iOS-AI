@@ -118,20 +118,17 @@ public enum EnginePeer: Equatable {
         }
         
         public var flags: Flags
-        public var geoDistance: Int32?
         public var requestChatTitle: String?
         public var requestChatDate: Int32?
         public var requestChatIsChannel: Bool?
         
         public init(
             flags: Flags,
-            geoDistance: Int32?,
             requestChatTitle: String?,
             requestChatDate: Int32?,
             requestChatIsChannel: Bool?
         ) {
             self.flags = flags
-            self.geoDistance = geoDistance
             self.requestChatTitle = requestChatTitle
             self.requestChatDate = requestChatDate
             self.requestChatIsChannel = requestChatIsChannel
@@ -363,7 +360,6 @@ public extension EnginePeer.StatusSettings {
     init(_ statusSettings: PeerStatusSettings) {
         self.init(
             flags: Flags(rawValue: statusSettings.flags.rawValue),
-            geoDistance: statusSettings.geoDistance,
             requestChatTitle: statusSettings.requestChatTitle,
             requestChatDate: statusSettings.requestChatDate,
             requestChatIsChannel: statusSettings.requestChatIsChannel
@@ -531,7 +527,7 @@ public extension EnginePeer {
         return false
     }
     
-    var nameColor: PeerNameColor? {
+    var nameColor: PeerColor? {
         return self._asPeer().nameColor
     }
     
@@ -541,6 +537,10 @@ public extension EnginePeer {
     
     var profileColor: PeerNameColor? {
         return self._asPeer().profileColor
+    }
+    
+    var effectiveProfileColor: PeerNameColor? {
+        return self._asPeer().effectiveProfileColor
     }
     
     var emojiStatus: PeerEmojiStatus? {
@@ -553,6 +553,26 @@ public extension EnginePeer {
     
     var profileBackgroundEmojiId: Int64? {
         return self._asPeer().profileBackgroundEmojiId
+    }
+
+    var isCopyProtectionEnabled: Bool {
+        return self._asPeer().isCopyProtectionEnabled
+    }
+
+    var isMonoForum: Bool {
+        return self._asPeer().isMonoForum
+    }
+
+    var associatedPeerId: Id? {
+        return self._asPeer().associatedPeerId
+    }
+
+    var hasCustomNameColor: Bool {
+        return self._asPeer().hasCustomNameColor
+    }
+
+    func hasSensitiveContent(platform: String) -> Bool {
+        return self._asPeer().hasSensitiveContent(platform: platform)
     }
 }
 

@@ -80,3 +80,12 @@ buildServer.json
 Telegram.LSP.json
 **/.build/**
 spm-files
+xcode-files
+.bsp/**
+.sourcekit-lsp/**
+/.claude/
+**/.claude/settings.local.json
+**/.vscode/launch.json
+/buildbox/*
+**/node_modules/
+tools/sim-watcher/dist/

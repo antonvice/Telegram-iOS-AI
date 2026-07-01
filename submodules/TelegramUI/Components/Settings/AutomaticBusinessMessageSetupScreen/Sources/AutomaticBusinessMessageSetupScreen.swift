@@ -4,7 +4,6 @@ import Photos
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -24,10 +23,10 @@ import Markdown
 import PeerListItemComponent
 import AvatarNode
 import ListItemSliderSelectorComponent
-import DateSelectionUI
 import PlainButtonComponent
 import TelegramStringFormatting
-import TimeSelectionActionSheet
+import TextFormat
+import ChatTimerScreen
 
 private let checkIcon: UIImage = {
     return generateImage(CGSize(width: 12.0, height: 10.0), rotatedContext: { size, context in
@@ -195,7 +194,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
             
             if self.isOn {
                 if !self.hasAccessToAllChatsByDefault && self.additionalPeerList.categories.isEmpty && self.additionalPeerList.peers.isEmpty {
-                    self.environment?.controller()?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: presentationData), title: nil, text: presentationData.strings.BusinessMessageSetup_ErrorNoRecipients_Text, actions: [
+                    self.environment?.controller()?.present(textAlertController(context: component.context, title: nil, text: presentationData.strings.BusinessMessageSetup_ErrorNoRecipients_Text, actions: [
                         TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
                         }),
                         TextAlertAction(type: .defaultAction, title: presentationData.strings.BusinessMessageSetup_ErrorNoRecipients_ResetAction, action: {
@@ -223,7 +222,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     }
                     
                     if let errorText {
-                        self.environment?.controller()?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: presentationData), title: nil, text: errorText, actions: [
+                        self.environment?.controller()?.present(textAlertController(context: component.context, title: nil, text: errorText, actions: [
                             TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {
                             }),
                             TextAlertAction(type: .defaultAction, title: presentationData.strings.BusinessMessageSetup_ErrorScheduleTime_ResetAction, action: {
@@ -505,14 +504,19 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     return
                 }
                 
-                let controller = DateSelectionActionSheetController(
+                let controller = ChatTimerScreen(
                     context: component.context,
-                    title: nil,
-                    currentValue: Int32(clippedDate.timeIntervalSince1970),
-                    minimumDate: nil,
-                    maximumDate: nil,
-                    emptyTitle: nil,
-                    applyValue: { [weak self] value in
+                    configuration: ChatTimerScreen.Configuration(
+                        style: .default,
+                        title: { strings in return isStartTime ? strings.BusinessMessageSetup_ScheduleStartTime : strings.BusinessMessageSetup_ScheduleEndTime },
+                        picker: .date,
+                        currentValue: Int32(clippedDate.timeIntervalSince1970),
+                        pickerValueMapping: .roundDateToDaysUTC,
+                        primaryActionTitle: { strings, _, _ in
+                            strings.Wallpaper_Set
+                        }
+                    ),
+                    completion: { [weak self] value in
                         guard let self else {
                             return
                         }
@@ -544,33 +548,44 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 let hour = components.hour ?? 0
                 let minute = components.minute ?? 0
                 
-                let controller = TimeSelectionActionSheet(context: component.context, currentValue: Int32(hour * 60 * 60 + minute * 60), applyValue: { [weak self] value in
-                    guard let self else {
-                        return
-                    }
-                    guard let value else {
-                        return
-                    }
-                    
-                    let updatedHour = value / (60 * 60)
-                    let updatedMinute = (value % (60 * 60)) / 60
-                    
-                    let calendar = Calendar.current
-                    var updatedComponents = calendar.dateComponents([.year, .month, .day], from: currentValue)
-                    updatedComponents.hour = Int(updatedHour)
-                    updatedComponents.minute = Int(updatedMinute)
-                    
-                    guard let updatedClippedDate = calendar.date(from: updatedComponents) else {
-                        return
-                    }
-                    
-                    if isStartTime {
-                        self.customScheduleStart = updatedClippedDate
-                    } else {
-                        self.customScheduleEnd = updatedClippedDate
-                    }
-                    self.state?.updated(transition: .immediate)
-                })
+                let controller = ChatTimerScreen(
+                    context: component.context,
+                    configuration: ChatTimerScreen.Configuration(
+                        style: .default,
+                        picker: .timeOfDay,
+                        currentValue: Int32(hour * 60 * 60 + minute * 60),
+                        pickerValueMapping: .secondsFromMidnightGMT,
+                        primaryActionTitle: { strings, _, _ in
+                            strings.Wallpaper_Set
+                        }
+                    ),
+                    completion: { [weak self] value in
+                        guard let self else {
+                            return
+                        }
+                        guard let value else {
+                            return
+                        }
+
+                        let updatedHour = value / (60 * 60)
+                        let updatedMinute = (value % (60 * 60)) / 60
+
+                        let calendar = Calendar.current
+                        var updatedComponents = calendar.dateComponents([.year, .month, .day], from: currentValue)
+                        updatedComponents.hour = Int(updatedHour)
+                        updatedComponents.minute = Int(updatedMinute)
+
+                        guard let updatedClippedDate = calendar.date(from: updatedComponents) else {
+                            return
+                        }
+
+                        if isStartTime {
+                            self.customScheduleStart = updatedClippedDate
+                        } else {
+                            self.customScheduleEnd = updatedClippedDate
+                        }
+                        self.state?.updated(transition: .immediate)
+                    })
                 self.environment?.controller()?.present(controller, in: .window(.root))
             }
         }
@@ -780,6 +795,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
             var generalSectionItems: [AnyComponentWithIdentity<Empty>] = []
             generalSectionItems.append(AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                 theme: environment.theme,
+                style: .glass,
                 title: AnyComponent(VStack([
                     AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
@@ -804,6 +820,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: nil,
                     footer: nil,
                     items: generalSectionItems
@@ -844,6 +861,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
             } else {
                 messagesSectionItems.append(AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                     theme: environment.theme,
+                    style: .glass,
                     title: AnyComponent(VStack([
                         AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
@@ -871,6 +889,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
                             string: component.mode == .greeting ? environment.strings.BusinessMessageSetup_GreetingMessageSectionHeader : environment.strings.BusinessMessageSetup_AwayMessageSectionHeader,
@@ -920,6 +939,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     let isSelected = self.schedule == schedule
                     scheduleSectionItems.append(AnyComponentWithIdentity(id: scheduleSectionItems.count, component: AnyComponent(ListActionItemComponent(
                         theme: environment.theme,
+                        style: .glass,
                         title: AnyComponent(VStack([
                             AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                 text: .plain(NSAttributedString(
@@ -952,6 +972,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     transition: transition,
                     component: AnyComponent(ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: environment.strings.BusinessMessageSetup_ScheduleSectionHeader,
@@ -1061,6 +1082,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     
                     customScheduleSectionItems.append(AnyComponentWithIdentity(id: customScheduleSectionItems.count, component: AnyComponent(ListActionItemComponent(
                         theme: environment.theme,
+                        style: .glass,
                         title: AnyComponent(VStack([
                             AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                 text: .plain(NSAttributedString(
@@ -1085,6 +1107,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     transition: transition,
                     component: AnyComponent(ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: nil,
                         footer: nil,
                         items: customScheduleSectionItems
@@ -1114,6 +1137,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     transition: transition,
                     component: AnyComponent(ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: nil,
                         footer: AnyComponent(MultilineTextComponent(
                             text: .markdown(
@@ -1132,6 +1156,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                         items: [
                             AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                                 theme: environment.theme,
+                                style: .glass,
                                 title: AnyComponent(VStack([
                                     AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                         text: .plain(NSAttributedString(
@@ -1178,6 +1203,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
                             string: environment.strings.BusinessMessageSetup_RecipientsSectionHeader,
@@ -1190,6 +1216,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     items: [
                         AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                             theme: environment.theme,
+                            style: .glass,
                             title: AnyComponent(VStack([
                                 AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                     text: .plain(NSAttributedString(
@@ -1220,6 +1247,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                         ))),
                         AnyComponentWithIdentity(id: 1, component: AnyComponent(ListActionItemComponent(
                             theme: environment.theme,
+                            style: .glass,
                             title: AnyComponent(VStack([
                                 AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                     text: .plain(NSAttributedString(
@@ -1268,6 +1296,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
             var excludedSectionItems: [AnyComponentWithIdentity<Empty>] = []
             excludedSectionItems.append(AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                 theme: environment.theme,
+                style: .glass,
                 title: AnyComponent(VStack([
                     AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
@@ -1385,6 +1414,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
                             string: self.hasAccessToAllChatsByDefault ? environment.strings.BusinessMessageSetup_Recipients_ExcludedSectionHeader : environment.strings.BusinessMessageSetup_Recipients_IncludedSectionHeader,
@@ -1442,6 +1472,7 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                     transition: transition,
                     component: AnyComponent(ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: environment.strings.BusinessMessageSetup_InactivitySectionHeader,
@@ -1476,7 +1507,8 @@ final class AutomaticBusinessMessageSetupScreenComponent: Component {
                                         self.inactivityDays = valueList[index]
                                         self.state?.updated(transition: .immediate)
                                     }
-                                ))
+                                )),
+                                preferNative: true
                             )))
                         ]
                     )),

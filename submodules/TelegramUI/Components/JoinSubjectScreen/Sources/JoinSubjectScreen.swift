@@ -12,7 +12,6 @@ import BalancedTextComponent
 import ButtonComponent
 import BundleIconComponent
 import Markdown
-import Postbox
 import TelegramCore
 import AvatarNode
 import TelegramStringFormatting
@@ -317,7 +316,7 @@ private final class JoinSubjectScreenComponent: Component {
                 if let peerInfoController = context.sharedContext.makePeerInfoController(
                     context: context,
                     updatedPresentationData: nil,
-                    peer: peer._asPeer(),
+                    peer: peer,
                     mode: .generic,
                     avatarInitiallyExpanded: false,
                     fromChat: false,
@@ -351,19 +350,31 @@ private final class JoinSubjectScreenComponent: Component {
                 }
 
                 self.joinDisposable = (component.context.engine.peers.joinChatInteractively(with: group.link)
-                |> deliverOnMainQueue).start(next: { [weak self] peer in
+                |> deliverOnMainQueue).start(next: { [weak self] result in
                     guard let self, let component = self.component else {
                         return
                     }
-                    if group.isRequest {
+                    switch result {
+                    case let .joined(peer):
+                        if group.isRequest {
+                            let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
+                            self.environment?.controller()?.present(UndoOverlayController(presentationData: presentationData, content: .inviteRequestSent(title: presentationData.strings.MemberRequests_RequestToJoinSent, text: group.isGroup ? presentationData.strings.MemberRequests_RequestToJoinSentDescriptionGroup : presentationData.strings.MemberRequests_RequestToJoinSentDescriptionChannel ), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), in: .window(.root))
+                        } else {
+                            if let peer {
+                                self.navigateToPeer(peer: peer)
+                            }
+                        }
+                        self.environment?.controller()?.dismiss()
+                    case let .webView(webView):
                         let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
-                        self.environment?.controller()?.present(UndoOverlayController(presentationData: presentationData, content: .inviteRequestSent(title: presentationData.strings.MemberRequests_RequestToJoinSent, text: group.isGroup ? presentationData.strings.MemberRequests_RequestToJoinSentDescriptionGroup : presentationData.strings.MemberRequests_RequestToJoinSentDescriptionChannel ), elevatedLayout: true, animateInAsReplacement: false, action: { _ in return false }), in: .window(.root))
-                    } else {
-                        if let peer {
-                            self.navigateToPeer(peer: peer)
+                        if let controller = self.environment?.controller() {
+                            component.context.sharedContext.openJoinChatWebView(context: component.context, parentController: controller, updatedPresentationData: (initial: presentationData, signal: component.context.sharedContext.presentationData), webView: webView)
+                        }
+                        self.isJoining = false
+                        if !self.isUpdating {
+                            self.state?.updated(transition: .immediate)
                         }
                     }
-                    self.environment?.controller()?.dismiss()
                 }, error: { [weak self] error in
                     guard let self, let component = self.component else {
                         return
@@ -894,7 +905,7 @@ private final class JoinSubjectScreenComponent: Component {
                                 |> deliverOnMainQueue).startStandalone(next: { value in
                                     var value: PresentationGroupCallPersistentSettings = value?.get(PresentationGroupCallPersistentSettings.self) ?? PresentationGroupCallPersistentSettings.default
                                     value.isMicrophoneEnabledByDefault = callMicrophoneIsEnabled
-                                    if let entry = CodableEntry(value) {
+                                    if let entry = EngineCodableEntry(value) {
                                         context.engine.calls.setGroupCallPersistentSettings(callId: groupCall.id, value: entry)
                                     }
                                 })
@@ -926,6 +937,7 @@ private final class JoinSubjectScreenComponent: Component {
                 }
             }
             
+            let buttonInsets = ContainerViewLayout.concentricInsets(bottomInset: environment.safeInsets.bottom, innerDiameter: 52.0, sideInset: 30.0)
             let actionButtonTitle: String
             switch component.mode {
             case .group:
@@ -937,6 +949,7 @@ private final class JoinSubjectScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ButtonComponent(
                     background: ButtonComponent.Background(
+                        style: .glass,
                         color: environment.theme.list.itemCheckColors.fillColor,
                         foreground: environment.theme.list.itemCheckColors.foregroundColor,
                         pressedColor: environment.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.9)
@@ -961,7 +974,7 @@ private final class JoinSubjectScreenComponent: Component {
                     }
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset * 2.0, height: 50.0)
+                containerSize: CGSize(width: availableSize.width - buttonInsets.left - buttonInsets.right, height: 52.0)
             )
             
             let bottomPanelHeight = 10.0 + environment.safeInsets.bottom + actionButtonSize.height
@@ -969,7 +982,7 @@ private final class JoinSubjectScreenComponent: Component {
             let bottomPanelFrame = CGRect(origin: CGPoint(x: 0.0, y: availableSize.height - bottomPanelHeight), size: CGSize(width: availableSize.width, height: bottomPanelHeight))
             transition.setFrame(view: self.bottomPanelContainer, frame: bottomPanelFrame)
             
-            let actionButtonFrame = CGRect(origin: CGPoint(x: sideInset, y: 0.0), size: actionButtonSize)
+            let actionButtonFrame = CGRect(origin: CGPoint(x: buttonInsets.left, y: 0.0), size: actionButtonSize)
             if let actionButtonView = self.actionButton.view {
                 if actionButtonView.superview == nil {
                     self.bottomPanelContainer.addSubview(actionButtonView)

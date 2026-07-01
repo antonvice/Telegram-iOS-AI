@@ -8,7 +8,6 @@ import AsyncDisplayKit
 import ContextUI
 import Display
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramNotices
 import ChatSendMessageActionUI
@@ -17,6 +16,7 @@ import TopMessageReactions
 import ReactionSelectionNode
 import ChatControllerInteraction
 import ChatSendAudioMessageContextPreview
+import BrowserUI
 
 extension ChatSendMessageEffect {
     convenience init(_ effect: ChatSendMessageActionSheetController.SendParameters.Effect) {
@@ -108,9 +108,11 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 })
             }
         }, changeTranslationLanguage: { [weak selfController] in
-            guard let selfController else { return }
-            let controller = languageSelectionController(translateOutgoingMessage: true, context: selfController.context, forceTheme: selfController.presentationData.theme, fromLanguage: "", toLanguage: selfController.presentationInterfaceState.translationState?.fromLang ?? "", completion: { _, toLang in
-                guard let peerId = selfController.chatLocation.peerId else {
+            guard let selfController else {
+                return
+            }
+            let controller = sgOutgoingTranslationLanguageSelectionController(context: selfController.context, selectedLanguage: outgoingMessageTranslateToLang, completion: { [weak selfController] toLang in
+                guard let selfController, let peerId = selfController.chatLocation.peerId else {
                     return
                 }
                 var langCode = toLang
@@ -119,13 +121,11 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 } else if langCode == "pt-br" {
                     langCode = "pt"
                 }
-                
-                if !toLang.isEmpty {
-                    SGSimpleSettings.shared.outgoingLanguageTranslation[SGSimpleSettings.makeOutgoingLanguageTranslationKey(accountId: selfController.context.account.peerId.id._internalGetInt64Value(), peerId: peerId.id._internalGetInt64Value())] = langCode
+                SGSimpleSettings.shared.outgoingLanguageTranslation[SGSimpleSettings.makeOutgoingLanguageTranslationKey(accountId: selfController.context.account.peerId.id._internalGetInt64Value(), peerId: peerId.id._internalGetInt64Value())] = langCode
+                Queue.mainQueue().after(0.35) {
+                    chatMessageDisplaySendMessageOptions(selfController: selfController, node: node, gesture: gesture)
                 }
-                chatMessageDisplaySendMessageOptions(selfController: selfController, node: node, gesture: gesture)
             })
-            controller.navigationPresentation = .modal
             selfController.push(controller)
         })
         
@@ -192,7 +192,7 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 )),
                 hasEntityKeyboard: hasEntityKeyboard,
                 gesture: gesture,
-                sourceSendButton: node,
+                sourceSendButton: node.view,
                 textInputView: textInputView,
                 emojiViewProvider: selfController.chatDisplayNode.textInputPanelNode?.emojiViewProvider,
                 wallpaperBackgroundNode: selfController.chatDisplayNode.backgroundNode,
@@ -258,6 +258,14 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 }
             }
             
+            var richTextPreview: ChatSendMessageContextScreenRichTextPreview?
+            if case .customChatContents = selfController.presentationInterfaceState.subject {
+            } else if mediaPreview == nil,
+                      let attributedText = textInputView.attributedText,
+                      let attribute = richMarkdownAttributeIfNeeded(context: selfController.context, attributedText: attributedText) {
+                richTextPreview = ChatSendMessageRichTextPreview(context: selfController.context, instantPage: attribute.instantPage)
+            }
+
             let controller = makeChatSendMessageActionSheetController(
                 sgTranslationContext: sgTranslationContext,
                 initialData: initialData,
@@ -289,7 +297,7 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 )),
                 hasEntityKeyboard: hasEntityKeyboard,
                 gesture: gesture,
-                sourceSendButton: node,
+                sourceSendButton: node.view,
                 textInputView: textInputView,
                 emojiViewProvider: selfController.chatDisplayNode.textInputPanelNode?.emojiViewProvider,
                 wallpaperBackgroundNode: selfController.chatDisplayNode.backgroundNode,
@@ -334,7 +342,8 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 },
                 reactionItems: (!textInputView.text.isEmpty || mediaPreview != nil) ? effectItems : nil,
                 availableMessageEffects: availableMessageEffects,
-                isPremium: hasPremium
+                isPremium: hasPremium,
+                richTextPreview: richTextPreview
             )
             selfController.sendMessageActionsController = controller
             if layout.isNonExclusive {

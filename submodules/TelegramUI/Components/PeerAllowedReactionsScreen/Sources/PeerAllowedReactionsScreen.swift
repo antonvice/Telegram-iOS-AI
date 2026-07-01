@@ -8,7 +8,6 @@ import AppBundle
 import ViewControllerComponent
 import AccountContext
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import EntityKeyboard
 import MultilineTextComponent
@@ -24,6 +23,7 @@ import PremiumLockButtonSubtitleComponent
 import ListSectionComponent
 import ListItemSliderSelectorComponent
 import ListSwitchItemComponent
+import PresentationDataUtils
 
 final class PeerAllowedReactionsScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -58,6 +58,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
         var id: AnyHashable
         var version: Int
         var isPreset: Bool
+        var canLoadMore: Bool
     }
     
     private struct EmojiSearchState {
@@ -110,6 +111,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                 self.emojiSearchState.set(.single(self.emojiSearchStateValue))
             }
         }
+        private var emojiSearchContext: EmojiSearchContext?
         
         private var emptyResultEmojis: [TelegramMediaFile] = []
         private var stableEmptyResultEmoji: TelegramMediaFile?
@@ -202,7 +204,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                     self.applySettings(standalone: true)
                 } else {
                     let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
-                    self.environment?.controller()?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: presentationData), title: presentationData.strings.ChannelReactions_UnsavedChangesAlertTitle, text: presentationData.strings.ChannelReactions_UnsavedChangesAlertText, actions: [
+                    self.environment?.controller()?.present(textAlertController(context: component.context, title: presentationData.strings.ChannelReactions_UnsavedChangesAlertTitle, text: presentationData.strings.ChannelReactions_UnsavedChangesAlertText, actions: [
                         TextAlertAction(type: .genericAction, title: presentationData.strings.ChannelReactions_UnsavedChangesAlertDiscard, action: { [weak self] in
                             guard let self else {
                                 return
@@ -306,7 +308,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                         self.displayPremiumScreen(reactionCount: customReactions.count)
                     case .generic:
                         let presentationData = component.context.sharedContext.currentPresentationData.with { $0 }
-                        self.environment?.controller()?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: presentationData), title: nil, text: presentationData.strings.Login_UnknownError, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
+                        self.environment?.controller()?.present(textAlertController(context: component.context, title: nil, text: presentationData.strings.Login_UnknownError, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
                     }
                 }
             }, completed: { [weak self] in
@@ -470,7 +472,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                         } else {
                             self.stableEmptyResultEmoji = nil
                         }
-                        emojiContent = emojiContent.withUpdatedItemGroups(panelItemGroups: emojiContent.panelItemGroups, contentItemGroups: emojiSearchResult.groups, itemContentUniqueId: EmojiPagerContentComponent.ContentId(id: emojiSearchResult.id, version: emojiSearchResult.version), emptySearchResults: emptySearchResults, searchState: emojiSearchState.isSearching ? .searching : .active)
+                        emojiContent = emojiContent.withUpdatedItemGroups(panelItemGroups: emojiContent.panelItemGroups, contentItemGroups: emojiSearchResult.groups, itemContentUniqueId: EmojiPagerContentComponent.ContentId(id: emojiSearchResult.id, version: emojiSearchResult.version), emptySearchResults: emptySearchResults, searchState: emojiSearchState.isSearching ? .searching : .active, canLoadMore: emojiSearchResult.canLoadMore)
                     } else {
                         self.stableEmptyResultEmoji = nil
                         
@@ -597,17 +599,20 @@ final class PeerAllowedReactionsScreenComponent: Component {
                             
                             switch query {
                             case .none:
+                                self.emojiSearchContext = nil
                                 self.emojiSearchDisposable.set(nil)
-                                self.emojiSearchState.set(.single(EmojiSearchState(result: nil, isSearching: false)))
+                                self.emojiSearchStateValue = EmojiSearchState(result: nil, isSearching: false)
                             case let .text(rawQuery, languageCode):
                                 let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                                 
                                 if query.isEmpty {
+                                    self.emojiSearchContext = nil
                                     self.emojiSearchDisposable.set(nil)
-                                    self.emojiSearchState.set(.single(EmojiSearchState(result: nil, isSearching: false)))
+                                    self.emojiSearchStateValue = EmojiSearchState(result: nil, isSearching: false)
                                 } else {
                                     let context = component.context
                                     let isEmojiOnly = !"".isEmpty
+                                    self.emojiSearchContext = nil
                                     
                                     var signal = context.engine.stickers.searchEmojiKeywords(inputLanguageCode: languageCode, query: query, completeMatch: false)
                                     if !languageCode.lowercased().hasPrefix("en") {
@@ -632,7 +637,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                     }
                                     |> distinctUntilChanged
                                     
-                                    let resultSignal: Signal<[EmojiPagerContentComponent.ItemGroup], NoError>
+                                    let resultSignal: Signal<(groups: [EmojiPagerContentComponent.ItemGroup], canLoadMore: Bool, isSearching: Bool, searchContext: EmojiSearchContext?), NoError>
                                     do {
                                         let remotePacksSignal: Signal<(sets: FoundStickerSets, isFinalResult: Bool), NoError> = .single((FoundStickerSets(), false))
                                         |> then(
@@ -643,7 +648,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                         let localPacksSignal: Signal<FoundStickerSets, NoError> = context.engine.stickers.searchEmojiSets(query: query)
                                         
                                         resultSignal = signal
-                                        |> mapToSignal { keywords -> Signal<[EmojiPagerContentComponent.ItemGroup], NoError> in
+                                        |> mapToSignal { keywords -> Signal<(groups: [EmojiPagerContentComponent.ItemGroup], canLoadMore: Bool, isSearching: Bool, searchContext: EmojiSearchContext?), NoError> in
                                             var allEmoticons: [String: String] = [:]
                                             for keyword in keywords {
                                                 for emoticon in keyword.emoticons {
@@ -686,19 +691,20 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                     fillWithLoadingPlaceholders: false,
                                                     items: items
                                                 ))
-                                                return .single(resultGroups)
+                                                return .single((resultGroups, false, false, nil))
                                             } else {
-                                                let remoteSignal = context.engine.stickers.searchEmoji(query: query, emoticon: Array(allEmoticons.keys), inputLanguageCode: languageCode)
+                                                let emojiSearchContext = context.engine.stickers.emojiSearchContext(query: query, emoticon: Array(allEmoticons.keys), inputLanguageCode: languageCode)
+                                                let remoteSignal = emojiSearchContext.state
                                                 
                                                 return combineLatest(
-                                                    context.account.postbox.itemCollectionsView(orderedItemListCollectionIds: [], namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: 10000000) |> take(1),
+                                                    context.engine.itemCollections.allItems(namespace: Namespaces.ItemCollection.CloudEmojiPacks) |> take(1),
                                                     context.engine.stickers.availableReactions() |> take(1),
                                                     hasPremium |> take(1),
                                                     remotePacksSignal,
                                                     remoteSignal,
                                                     localPacksSignal
                                                 )
-                                                |> map { view, availableReactions, hasPremium, foundPacks, foundEmoji, foundLocalPacks -> [EmojiPagerContentComponent.ItemGroup] in
+                                                |> map { rawItems, availableReactions, hasPremium, foundPacks, foundEmoji, foundLocalPacks -> (groups: [EmojiPagerContentComponent.ItemGroup], canLoadMore: Bool, isSearching: Bool, searchContext: EmojiSearchContext?) in
                                                     var result: [(String, TelegramMediaFile.Accessor?, String)] = []
                                                     
                                                     var allEmoticons: [String: String] = [:]
@@ -723,8 +729,8 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                         }
                                                     }
                                                     
-                                                    for entry in view.entries {
-                                                        guard let item = entry.item as? StickerPackItem else {
+                                                    for rawItem in rawItems {
+                                                        guard let item = rawItem as? StickerPackItem else {
                                                             continue
                                                         }
                                                         if !item.file.isPremiumEmoji {
@@ -740,7 +746,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                     
                                                     var items: [EmojiPagerContentComponent.Item] = []
                                                     
-                                                    var existingIds = Set<MediaId>()
+                                                    var existingIds = Set<EngineMedia.Id>()
                                                     for item in result {
                                                         if let itemFile = item.1 {
                                                             if existingIds.contains(itemFile.fileId) {
@@ -783,7 +789,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                     combinedSets = foundLocalPacks
                                                     combinedSets = combinedSets.merge(with: foundPacks.sets)
                                                     
-                                                    var existingCollectionIds = Set<ItemCollectionId>()
+                                                    var existingCollectionIds = Set<EngineItemCollectionId>()
                                                     for (collectionId, info, _, _) in combinedSets.infos {
                                                         if !existingCollectionIds.contains(collectionId) {
                                                             existingCollectionIds.insert(collectionId)
@@ -841,7 +847,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                             ))
                                                         }
                                                     }
-                                                    return resultGroups
+                                                    return (resultGroups, foundEmoji.canLoadMore, foundEmoji.items.isEmpty && foundEmoji.isLoadingMore, emojiSearchContext)
                                                 }
                                             }
                                         }
@@ -856,18 +862,20 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                             return
                                         }
                                         
-                                        self.emojiSearchStateValue = EmojiSearchState(result: EmojiSearchResult(groups: result, id: AnyHashable(query), version: version, isPreset: false), isSearching: false)
+                                        self.emojiSearchContext = result.searchContext
+                                        self.emojiSearchStateValue = EmojiSearchState(result: EmojiSearchResult(groups: result.groups, id: AnyHashable(query), version: version, isPreset: false, canLoadMore: result.canLoadMore), isSearching: result.isSearching)
                                         version += 1
                                     }))
                                 }
                             case let .category(value):
+                                self.emojiSearchContext = nil
                                 let resultSignal: Signal<(items: [EmojiPagerContentComponent.ItemGroup], isFinalResult: Bool), NoError>
                                 do {
                                     resultSignal = component.context.engine.stickers.searchEmoji(category: value)
                                     |> mapToSignal { files, isFinalResult -> Signal<(items: [EmojiPagerContentComponent.ItemGroup], isFinalResult: Bool), NoError> in
                                         var items: [EmojiPagerContentComponent.Item] = []
                                         
-                                        var existingIds = Set<MediaId>()
+                                        var existingIds = Set<EngineMedia.Id>()
                                         for itemFile in files {
                                             if existingIds.contains(itemFile.fileId) {
                                                 continue
@@ -937,11 +945,11 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                                 fillWithLoadingPlaceholders: true,
                                                 items: []
                                             )
-                                        ], id: AnyHashable(value.id), version: version, isPreset: true), isSearching: false)
+                                        ], id: AnyHashable(value.id), version: version, isPreset: true, canLoadMore: false), isSearching: false)
                                         return
                                     }
                                     
-                                    self.emojiSearchStateValue = EmojiSearchState(result: EmojiSearchResult(groups: result.items, id: AnyHashable(value.id), version: version, isPreset: true), isSearching: false)
+                                    self.emojiSearchStateValue = EmojiSearchState(result: EmojiSearchResult(groups: result.items, id: AnyHashable(value.id), version: version, isPreset: true, canLoadMore: false), isSearching: false)
                                     version += 1
                                 }))
                             }
@@ -949,6 +957,9 @@ final class PeerAllowedReactionsScreenComponent: Component {
                         updateScrollingToItemGroup: {
                         },
                         onScroll: {},
+                        loadMore: { [weak self] in
+                            self?.emojiSearchContext?.loadMore()
+                        },
                         chatPeerId: nil,
                         peekBehavior: nil,
                         customLayout: nil,
@@ -1259,6 +1270,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                     transition: transition,
                     component: AnyComponent(ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: environment.strings.PeerInfo_AllowedReactions_MaxCountSectionTitle,
@@ -1293,7 +1305,8 @@ final class PeerAllowedReactionsScreenComponent: Component {
                                         self.allowedReactionCount = index
                                         self.state?.updated(transition: .immediate)
                                     }
-                                ))
+                                )),
+                                preferNative: true
                             )))
                         ],
                         displaySeparators: false
@@ -1349,6 +1362,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                         transition: transition,
                         component: AnyComponent(ListSectionComponent(
                             theme: environment.theme,
+                            style: .glass,
                             header: nil,
                             footer: AnyComponent(MultilineTextComponent(
                                 text: .plain(paidReactionsFooterText),
@@ -1533,10 +1547,12 @@ final class PeerAllowedReactionsScreenComponent: Component {
                 ))))
             }
             
+            let buttonInsets = ContainerViewLayout.concentricInsets(bottomInset: environment.safeInsets.bottom, innerDiameter: 52.0, sideInset: 30.0)
             let buttonSize = self.actionButton.update(
                 transition: transition,
                 component: AnyComponent(ButtonComponent(
                     background: ButtonComponent.Background(
+                        style: .glass,
                         color: environment.theme.list.itemCheckColors.fillColor,
                         foreground: environment.theme.list.itemCheckColors.foregroundColor,
                         pressedColor: environment.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.8)
@@ -1555,7 +1571,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                     }
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset * 2.0, height: 50.0)
+                containerSize: CGSize(width: availableSize.width - buttonInsets.left - buttonInsets.right, height: 52.0)
             )
             contentHeight += buttonSize.height
             
@@ -1649,7 +1665,7 @@ final class PeerAllowedReactionsScreenComponent: Component {
                 buttonY = availableSize.height - bottomInset - environment.safeInsets.bottom - buttonSize.height
             }
             
-            let buttonFrame = CGRect(origin: CGPoint(x: sideInset, y: buttonY), size: buttonSize)
+            let buttonFrame = CGRect(origin: CGPoint(x: buttonInsets.left, y: buttonY), size: buttonSize)
             if let buttonView = self.actionButton.view {
                 if buttonView.superview == nil {
                     self.addSubview(buttonView)
@@ -1801,10 +1817,10 @@ public class PeerAllowedReactionsScreen: ViewControllerComponentContainer {
     public static func content(context: AccountContext, peerId: EnginePeer.Id) -> Signal<Content, NoError> {
         return combineLatest(
             context.engine.stickers.availableReactions(),
-            context.account.postbox.combinedView(keys: [.cachedPeerData(peerId: peerId)])
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.CachedData(id: peerId))
         )
-        |> mapToSignal { availableReactions, combinedView -> Signal<Content, NoError> in
-            guard let cachedDataView = combinedView.views[.cachedPeerData(peerId: peerId)] as? CachedPeerDataView, let cachedData = cachedDataView.cachedPeerData as? CachedChannelData else {
+        |> mapToSignal { availableReactions, cachedPeerData -> Signal<Content, NoError> in
+            guard let cachedData = cachedPeerData as? CachedChannelData else {
                 return .complete()
             }
             

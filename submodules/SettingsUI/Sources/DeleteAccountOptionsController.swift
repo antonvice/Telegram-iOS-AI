@@ -17,6 +17,7 @@ import AccountUtils
 import PremiumUI
 import PasswordSetupUI
 import StorageUsageScreen
+import AlertComponent
 
 private struct DeleteAccountOptionsArguments {
     let changePhoneNumber: () -> Void
@@ -103,43 +104,43 @@ private enum DeleteAccountOptionsEntry: ItemListNodeEntry, Equatable {
         let arguments = arguments as! DeleteAccountOptionsArguments
         switch self {
             case let .changePhoneNumber(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.changePhoneNumber, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.changePhoneNumber, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.changePhoneNumber()
                 })
             case let .addAccount(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.deleteAddAccount, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.deleteAddAccount, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.addAccount()
                 })
             case let .changePrivacy(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.security, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.security, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.setupPrivacy()
                 })
             case let .setTwoStepAuth(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.deleteSetTwoStepAuth, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.deleteSetTwoStepAuth, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.setupTwoStepAuth()
                 })
             case let .setPasscode(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.deleteSetPasscode, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.faceId, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.setPasscode()
                 })
             case let .clearCache(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.dataAndStorage, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.dataAndStorage, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.clearCache()
                 })
             case let .clearSyncedContacts(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.clearSynced, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.clearSynced, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.clearSyncedContacts()
                 })
             case let .deleteChats(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.deleteChats, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.deleteChats, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.deleteChats()
                 })
             case let .contactSupport(_, title, text):
-                return ItemListDisclosureItem(presentationData: presentationData, icon: PresentationResourcesSettings.support, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
+                return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, icon: PresentationResourcesSettings.support, title: title, label: text, labelStyle: .multilineDetailText, sectionId: self.section, style: .blocks, disclosureStyle: .arrow, action: {
                     arguments.contactSupport()
                 })
             case let .deleteAccount(_, title):
-                return ItemListActionItem(presentationData: presentationData, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+                return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                     arguments.deleteAccount()
                 })
         }
@@ -181,7 +182,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
     let supportPeerDisposable = MetaDisposable()
     
     let arguments = DeleteAccountOptionsArguments(changePhoneNumber: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_phone_change_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_phone_change_tap")
         
         let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.engine.account.peerId))
         |> deliverOnMainQueue).start(next: { accountPeer in
@@ -195,7 +196,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
             dismissImpl?()
         })
     }, addAccount: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_add_account_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_add_account_tap")
         
         let _ = (activeAccountsAndPeers(context: context)
         |> take(1)
@@ -243,11 +244,11 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
             }
         })
     }, setupPrivacy: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_privacy_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_privacy_tap")
         
         replaceTopControllerImpl?(makePrivacyAndSecurityController(context: context), false)
     }, setupTwoStepAuth: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_2fa_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_2fa_tap")
         
         if let data = twoStepAuthData {
             switch data {
@@ -273,7 +274,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
         let controller = twoStepVerificationUnlockSettingsController(context: context, mode: .access(intro: false, data: twoStepAuthData.flatMap({ Signal<TwoStepVerificationUnlockSettingsControllerData, NoError>.single(.access(configuration: $0)) })))
         replaceTopControllerImpl?(controller, false)
     }, setPasscode: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_passcode_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_passcode_tap")
         
         let _ = passcodeOptionsAccessController(context: context, pushController: { controller in
             replaceTopControllerImpl?(controller, false)
@@ -286,18 +287,18 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
         })
         dismissImpl?()
     }, clearCache: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_clear_cache_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_clear_cache_tap")
         
         pushControllerImpl?(StorageUsageScreen(context: context, makeStorageUsageExceptionsScreen: { category in
             return storageUsageExceptionsScreen(context: context, category: category)
         }))
         dismissImpl?()
     }, clearSyncedContacts: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_clear_contacts_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_clear_contacts_tap")
         
         replaceTopControllerImpl?(dataPrivacyController(context: context), false)
     }, deleteChats: {
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_delete_chats_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_delete_chats_tap")
         
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
@@ -335,7 +336,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
         
         openFaq(resolvedUrlPromise)
     }, contactSupport: { [weak navigationController] in
-        addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_support_tap")
+        context.engine.accountData.addAppLogEvent(type: "deactivate.options_support_tap")
         
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
@@ -373,34 +374,38 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
                 }, dismissInput: {}, contentContext: nil, progress: nil, completion: nil)
             })
         }
-
-        let alertController = textAlertController(context: context, title: nil, text: presentationData.strings.Settings_FAQ_Intro, actions: [
-            TextAlertAction(type: .genericAction, title: presentationData.strings.Settings_FAQ_Button, action: {
-                openFaq(resolvedUrlPromise)
-                dismissImpl?()
-            }),
-            TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {
-                supportPeerDisposable.set((supportPeer.get()
-                |> take(1)
-                |> deliverOnMainQueue).start(next: { peerId in
-                    guard let peerId = peerId else {
-                        return
-                    }
-                    let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
-                    |> deliverOnMainQueue).start(next: { peer in
-                        guard let peer = peer else {
+        let alertController = AlertScreen(
+            context: context,
+            title: nil,
+            text: presentationData.strings.Settings_FAQ_Intro,
+            actions: [
+                .init(title: presentationData.strings.Settings_FAQ_Button, action: {
+                    openFaq(resolvedUrlPromise)
+                    dismissImpl?()
+                }),
+                .init(title: presentationData.strings.Common_OK, type: .default, action: {
+                    supportPeerDisposable.set((supportPeer.get()
+                    |> take(1)
+                    |> deliverOnMainQueue).start(next: { peerId in
+                        guard let peerId else {
                             return
                         }
-                        if let navigationController = navigationController {
-                            dismissImpl?()
-                            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer)))
-                        }
-                    })
-                }))
-            })
-        ])
+                        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+                        |> deliverOnMainQueue).start(next: { peer in
+                            guard let peer else {
+                                return
+                            }
+                            if let navigationController = navigationController {
+                                dismissImpl?()
+                                context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer)))
+                            }
+                        })
+                    }))
+                })
+            ]
+        )
         alertController.dismissed = { _ in
-            addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_support_cancel")
+            context.engine.accountData.addAppLogEvent(type: "deactivate.options_support_cancel")
         }
         presentControllerImpl?(alertController, nil)
     }, deleteAccount: {
@@ -414,7 +419,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
         activeAccountsAndPeers(context: context)
     )
     |> map { presentationData, accessChallengeData, accountsAndPeers -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let leftNavigationButton = ItemListNavigationButton(content: .text(presentationData.strings.Common_Cancel), style: .regular, enabled: true, action: {
+        let leftNavigationButton = ItemListNavigationButton(content: .icon(.close), style: .regular, enabled: true, action: {
             dismissImpl?()
         })
 
@@ -470,7 +475,7 @@ public func deleteAccountOptionsController(context: AccountContext, navigationCo
         let _ = controller?.dismiss()
     }
     
-    addAppLogEvent(postbox: context.account.postbox, type: "deactivate.options_show")
+    context.engine.accountData.addAppLogEvent(type: "deactivate.options_show")
 
     return controller
 }

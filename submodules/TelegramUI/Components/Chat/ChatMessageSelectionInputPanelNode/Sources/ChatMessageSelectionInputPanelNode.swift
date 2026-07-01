@@ -2,7 +2,6 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import Display
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
@@ -13,6 +12,9 @@ import ChatInputPanelNode
 import ReactionSelectionNode
 import EntityKeyboard
 import TopMessageReactions
+import GlassBackgroundComponent
+import ComponentFlow
+import ComponentDisplayAdapters
 
 private final class ChatMessageSelectionInputPanelNodeViewForOverlayContent: UIView, ChatInputPanelViewForOverlayContent {
     var reactionContextNode: ReactionContextNode?
@@ -61,21 +63,146 @@ private final class ChatMessageSelectionInputPanelNodeViewForOverlayContent: UIV
     }
 }
 
-public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
-    private let deleteButton: HighlightableButtonNode
-    private let reportButton: HighlightableButtonNode
-    private let forwardButton: HighlightableButtonNode
+private final class GlassButtonView: UIView {
+    private struct Params: Equatable {
+        let theme: PresentationTheme
+        let preferClearGlass: Bool
+        let size: CGSize
+        
+        init(theme: PresentationTheme, preferClearGlass: Bool, size: CGSize) {
+            self.theme = theme
+            self.preferClearGlass = preferClearGlass
+            self.size = size
+        }
+        
+        static func ==(lhs: Params, rhs: Params) -> Bool {
+            if lhs.theme !== rhs.theme {
+                return false
+            }
+            if lhs.preferClearGlass != rhs.preferClearGlass {
+                return false
+            }
+            if lhs.size != rhs.size {
+                return false
+            }
+            return true
+        }
+    }
+    
+    private let backgroundView: GlassBackgroundView
+    let button: HighlightTrackingButton
+    private let iconView: GlassBackgroundView.ContentImageView
+    
+    private var params: Params?
+    
+    var isImplicitlyDisabled: Bool = false {
+        didSet {
+            self.updateIsEnabled()
+        }
+    }
+    
+    var isEnabled: Bool = true {
+        didSet {
+            self.updateIsEnabled()
+        }
+    }
+    
+    var icon: String? {
+        didSet {
+            if self.icon == oldValue {
+                return
+            }
+            if let icon = self.icon {
+                self.iconView.image = UIImage(bundleImageName: icon)?.withRenderingMode(.alwaysTemplate)
+            } else {
+                self.iconView.image = nil
+            }
+            if let params = self.params {
+                self.updateImpl(params: params, transition: .immediate)
+            }
+        }
+    }
+    
     // MARK: Swiftgram
-    private let cloudButton: HighlightableButtonNode
-    private let forwardHideNamesButton: HighlightableButtonNode
-    private let shareButton: HighlightableButtonNode
-    private let tagButton: HighlightableButtonNode
-    private let tagEditButton: HighlightableButtonNode
-    private let separatorNode: ASDisplayNode
+    var image: UIImage? {
+        didSet {
+            self.iconView.image = image?.withRenderingMode(.alwaysTemplate)
+            if let params = self.params {
+                self.updateImpl(params: params, transition: .immediate)
+            }
+        }
+    }
+    //
+    
+    override init(frame: CGRect) {
+        self.backgroundView = GlassBackgroundView()
+        
+        self.iconView = GlassBackgroundView.ContentImageView()
+        self.backgroundView.contentView.addSubview(self.iconView)
+        
+        self.button = HighlightTrackingButton()
+        self.backgroundView.contentView.addSubview(self.button)
+        
+        super.init(frame: frame)
+        
+        self.addSubview(self.backgroundView)
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func update(theme: PresentationTheme, preferClearGlass: Bool, size: CGSize, transition: ComponentTransition) {
+        let params = Params(theme: theme, preferClearGlass: preferClearGlass, size: size)
+        if self.params != params {
+            self.iconView.tintColor = params.theme.chat.inputPanel.panelControlColor
+            self.params = params
+            self.updateImpl(params: params, transition: transition)
+        }
+    }
+    
+    private func updateImpl(params: Params, transition: ComponentTransition) {
+        let isEnabled = self.isEnabled && !self.isImplicitlyDisabled
+        
+        if let image = self.iconView.image {
+            let iconFrame = image.size.centered(in: CGRect(origin: CGPoint(), size: params.size))
+            transition.setFrame(view: self.iconView, frame: iconFrame)
+        }
+        
+        transition.setFrame(view: self.button, frame: CGRect(origin: CGPoint(), size: params.size))
+        
+        transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: params.size))
+        self.backgroundView.update(size: params.size, cornerRadius: min(params.size.width, params.size.height) * 0.5, isDark: params.theme.overallDarkAppearance, tintColor: .init(kind: params.preferClearGlass ? .clear : .panel), isInteractive: true, transition: transition)
+        self.backgroundView.isUserInteractionEnabled = isEnabled
+        
+        self.iconView.alpha = isEnabled ? 1.0 : 0.5
+        self.iconView.tintMask.alpha = self.iconView.alpha
+        
+        self.button.isEnabled = isEnabled
+    }
+    
+    private func updateIsEnabled() {
+        if let params = self.params {
+            self.updateImpl(params: params, transition: .immediate)
+        }
+    }
+}
+
+public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
+    private let deleteButton: GlassButtonView
+    private let reportButton: GlassButtonView
+    private let forwardButton: GlassButtonView
+    // MARK: Swiftgram
+    private let cloudButton: GlassButtonView
+    private let forwardHideNamesButton: GlassButtonView
+    //
+    private let shareButton: GlassButtonView
+    private let tagButton: GlassButtonView
+    private let tagEditButton: GlassButtonView
     
     private let reactionOverlayContainer: ChatMessageSelectionInputPanelNodeViewForOverlayContent
     
-    private var validLayout: (width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat, additionalSideInsets: UIEdgeInsets, maxHeight: CGFloat, metrics: LayoutMetrics, isSecondary: Bool, isMediaInputExpanded: Bool)?
+    private var validLayout: (width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat, additionalSideInsets: UIEdgeInsets, maxHeight: CGFloat, maxOverlayHeight: CGFloat, metrics: LayoutMetrics, isSecondary: Bool, isMediaInputExpanded: Bool, deviceMetrics: DeviceMetrics)?
     private var presentationInterfaceState: ChatPresentationInterfaceState?
     private var actions: ChatAvailableMessageActions?
     
@@ -84,7 +211,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
     
     private let canDeleteMessagesDisposable = MetaDisposable()
     
-    public var selectedMessages = Set<MessageId>() {
+    public var selectedMessages = Set<EngineMessage.Id>() {
         didSet {
             if oldValue != self.selectedMessages {
                 self.updateActions()
@@ -96,91 +223,82 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         self.theme = theme
         self.peerMedia = peerMedia
         
-        self.deleteButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.deleteButton = GlassButtonView()
+        self.deleteButton.icon = "Chat/Input/Accessory Panels/MessageSelectionTrash"
         self.deleteButton.isEnabled = false
         self.deleteButton.isAccessibilityElement = true
         self.deleteButton.accessibilityLabel = strings.VoiceOver_MessageContextDelete
         
-        self.reportButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.reportButton = GlassButtonView()
+        self.reportButton.icon = "Chat/Input/Accessory Panels/MessageSelectionReport"
         self.reportButton.isEnabled = false
         self.reportButton.isAccessibilityElement = true
         self.reportButton.accessibilityLabel = strings.VoiceOver_MessageContextReport
         
-        self.forwardButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.forwardButton = GlassButtonView()
+        self.forwardButton.icon = "Chat/Input/Accessory Panels/MessageSelectionForward"
         self.forwardButton.isAccessibilityElement = true
         self.forwardButton.accessibilityLabel = strings.VoiceOver_MessageContextForward
 
         // MARK: Swiftgram
-        self.cloudButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.cloudButton = GlassButtonView()
+        self.cloudButton.icon = "SaveToCloud"
         self.cloudButton.isAccessibilityElement = true
         self.cloudButton.accessibilityLabel = "Save To Cloud"
-        
-        self.forwardHideNamesButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+
+        self.forwardHideNamesButton = GlassButtonView()
+        self.forwardHideNamesButton.image = generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlAccentColor, customSize: CGSize(width: 28.0, height: 28.0))
         self.forwardHideNamesButton.isAccessibilityElement = true
         self.forwardHideNamesButton.accessibilityLabel = "Hide Sender Name"
-
-        self.shareButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        //
+        
+        self.shareButton = GlassButtonView()
+        self.shareButton.icon = "Chat/Input/Accessory Panels/MessageSelectionAction"
         self.shareButton.isAccessibilityElement = true
         self.shareButton.accessibilityLabel = strings.VoiceOver_MessageContextShare
         
-        self.tagButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.tagButton = GlassButtonView()
+        self.tagButton.icon = "Chat/Input/Accessory Panels/TagIcon"
         self.tagButton.isAccessibilityElement = true
         self.tagButton.accessibilityLabel = strings.VoiceOver_MessageSelectionButtonTag
         
-        self.tagEditButton = HighlightableButtonNode(pointerStyle: .rectangle(CGSize(width: 56.0, height: 40.0)))
+        self.tagEditButton = GlassButtonView()
+        self.tagEditButton.icon = "Chat/Input/Accessory Panels/TagEditIcon"
         self.tagEditButton.isAccessibilityElement = true
         self.tagEditButton.accessibilityLabel = strings.VoiceOver_MessageSelectionButtonTag
-        
-        self.deleteButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.deleteButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-        self.reportButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionReport"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.reportButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionReport"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-        self.forwardButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.forwardButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-        self.shareButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionAction"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.shareButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionAction"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-        self.tagButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/TagIcon"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.tagEditButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/TagEditIcon"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        
-        self.separatorNode = ASDisplayNode()
-        self.separatorNode.backgroundColor = theme.chat.inputPanel.panelSeparatorColor
         
         self.reactionOverlayContainer = ChatMessageSelectionInputPanelNodeViewForOverlayContent()
         
         super.init()
         
-        self.addSubnode(self.deleteButton)
-        self.addSubnode(self.reportButton)
-        self.addSubnode(self.forwardButton)
-        self.addSubnode(self.shareButton)
-        self.addSubnode(self.tagButton)
-        self.addSubnode(self.tagEditButton)
-        self.addSubnode(self.separatorNode)
+        self.view.addSubview(self.deleteButton)
+        self.view.addSubview(self.reportButton)
+        self.view.addSubview(self.forwardButton)
+        self.view.addSubview(self.cloudButton) // MARK: Swiftgram
+        self.view.addSubview(self.forwardHideNamesButton) // MARK: Swiftgram
+        self.view.addSubview(self.shareButton)
+        self.view.addSubview(self.tagButton)
+        self.view.addSubview(self.tagEditButton)
         
         self.viewForOverlayContent = self.reactionOverlayContainer
         
         self.forwardButton.isImplicitlyDisabled = true
         self.shareButton.isImplicitlyDisabled = true
-        
         // MARK: Swiftgram
-        self.cloudButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "SaveToCloud"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-        self.cloudButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "SaveToCloud"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-        self.addSubnode(self.cloudButton)
         self.cloudButton.isImplicitlyDisabled = true
-        self.cloudButton.addTarget(self, action: #selector(self.cloudButtonPressed), forControlEvents: .touchUpInside)
-        
-        self.forwardHideNamesButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlAccentColor, customSize: CGSize(width: 28.0, height: 28.0)), for: [.normal])
-        self.forwardHideNamesButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlDisabledColor, customSize: CGSize(width: 28.0, height: 28.0)), for: [.disabled])
-        self.addSubnode(self.forwardHideNamesButton)
         self.forwardHideNamesButton.isImplicitlyDisabled = true
-        self.forwardHideNamesButton.addTarget(self, action: #selector(self.forwardHideNamesButtonPressed), forControlEvents: .touchUpInside)
+        //
         
-        self.deleteButton.addTarget(self, action: #selector(self.deleteButtonPressed), forControlEvents: .touchUpInside)
-        self.reportButton.addTarget(self, action: #selector(self.reportButtonPressed), forControlEvents: .touchUpInside)
-        self.forwardButton.addTarget(self, action: #selector(self.forwardButtonPressed), forControlEvents: .touchUpInside)
-        self.shareButton.addTarget(self, action: #selector(self.shareButtonPressed), forControlEvents: .touchUpInside)
-        self.tagButton.addTarget(self, action: #selector(self.tagButtonPressed), forControlEvents: .touchUpInside)
-        self.tagEditButton.addTarget(self, action: #selector(self.tagButtonPressed), forControlEvents: .touchUpInside)
+        self.deleteButton.button.addTarget(self, action: #selector(self.deleteButtonPressed), for: .touchUpInside)
+        self.reportButton.button.addTarget(self, action: #selector(self.reportButtonPressed), for: .touchUpInside)
+        self.forwardButton.button.addTarget(self, action: #selector(self.forwardButtonPressed), for: .touchUpInside)
+        // MARK: Swiftgram
+        self.cloudButton.button.addTarget(self, action: #selector(self.cloudButtonPressed), for: .touchUpInside)
+        self.forwardHideNamesButton.button.addTarget(self, action: #selector(self.forwardHideNamesButtonPressed), for: .touchUpInside)
+        //
+        self.shareButton.button.addTarget(self, action: #selector(self.shareButtonPressed), for: .touchUpInside)
+        self.tagButton.button.addTarget(self, action: #selector(self.tagButtonPressed), for: .touchUpInside)
+        self.tagEditButton.button.addTarget(self, action: #selector(self.tagButtonPressed), for: .touchUpInside)
     }
     
     deinit {
@@ -192,11 +310,12 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         // MARK: Swiftgram
         self.cloudButton.isEnabled = self.forwardButton.isEnabled
         self.forwardHideNamesButton.isEnabled = self.forwardButton.isEnabled
+        //
         
         if self.selectedMessages.isEmpty {
             self.actions = nil
-            if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, metrics, isSecondary, isMediaInputExpanded) = self.validLayout, let interfaceState = self.presentationInterfaceState {
-                let _ = self.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, isSecondary: isSecondary, transition: .immediate, interfaceState: interfaceState, metrics: metrics, isMediaInputExpanded: isMediaInputExpanded)
+            if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, maxOverlayHeight, metrics, isSecondary, isMediaInputExpanded, deviceMetrics) = self.validLayout, let interfaceState = self.presentationInterfaceState {
+                let _ = self.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, maxOverlayHeight: maxOverlayHeight, isSecondary: isSecondary, transition: .immediate, interfaceState: interfaceState, metrics: metrics, deviceMetrics: deviceMetrics, isMediaInputExpanded: isMediaInputExpanded)
             }
             self.canDeleteMessagesDisposable.set(nil)
         } else if let context = self.context {
@@ -204,8 +323,8 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             |> deliverOnMainQueue).startStrict(next: { [weak self] actions in
                 if let strongSelf = self {
                     strongSelf.actions = actions
-                    if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, metrics, isSecondary, isMediaInputExpanded) = strongSelf.validLayout, let interfaceState = strongSelf.presentationInterfaceState {
-                        let _ = strongSelf.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, isSecondary: isSecondary, transition: .immediate, interfaceState: interfaceState, metrics: metrics, isMediaInputExpanded: isMediaInputExpanded)
+                    if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, maxOverlayHeight: maxOverlayHeight, metrics, isSecondary, isMediaInputExpanded, deviceMetrics) = strongSelf.validLayout, let interfaceState = strongSelf.presentationInterfaceState {
+                        let _ = strongSelf.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, maxOverlayHeight: maxOverlayHeight, isSecondary: isSecondary, transition: .immediate, interfaceState: interfaceState, metrics: metrics, deviceMetrics: deviceMetrics, isMediaInputExpanded: isMediaInputExpanded)
                     }
                 }
             }))
@@ -215,29 +334,11 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
     public func updateTheme(theme: PresentationTheme) {
         if self.theme !== theme {
             self.theme = theme
-            
-            self.deleteButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.deleteButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionTrash"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-            self.reportButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionReport"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.reportButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionReport"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-            self.forwardButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.forwardButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionForward"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-            // MARK: Swiftgram
-            self.cloudButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "SaveToCloud"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.cloudButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "SaveToCloud"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-            self.forwardHideNamesButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlAccentColor, customSize: CGSize(width: 28.0, height: 28.0)), for: [.normal])
-            self.forwardHideNamesButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Avatar/AnonymousSenderIcon"), color: theme.chat.inputPanel.panelControlDisabledColor, customSize: CGSize(width: 28.0, height: 28.0)), for: [.disabled])
-            self.shareButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionAction"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.shareButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/MessageSelectionAction"), color: theme.chat.inputPanel.panelControlDisabledColor), for: [.disabled])
-            self.tagButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/WebpageIcon"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            self.tagEditButton.setImage(generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/LinkSettingsIcon"), color: theme.chat.inputPanel.panelControlAccentColor), for: [.normal])
-            
-            self.separatorNode.backgroundColor = theme.chat.inputPanel.panelSeparatorColor
         }
     }
     
     @objc private func deleteButtonPressed() {
-        self.interfaceInteraction?.deleteSelectedMessages()
+        self.interfaceInteraction?.deleteSelectedMessages(self.deleteButton)
     }
     
     @objc private func reportButtonPressed() {
@@ -404,13 +505,20 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
     }
     
     private func update(transition: ContainedViewLayoutTransition) {
-        if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, metrics, isSecondary, isMediaInputExpanded) = self.validLayout, let interfaceState = self.presentationInterfaceState {
-            let _ = self.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, isSecondary: isSecondary, transition: transition, interfaceState: interfaceState, metrics: metrics, isMediaInputExpanded: isMediaInputExpanded)
+        if let (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, maxOverlayHeight, metrics, isSecondary, isMediaInputExpanded, deviceMetrics) = self.validLayout, let interfaceState = self.presentationInterfaceState {
+            let _ = self.updateLayout(width: width, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset, additionalSideInsets: additionalSideInsets, maxHeight: maxHeight, maxOverlayHeight: maxOverlayHeight, isSecondary: isSecondary, transition: transition, interfaceState: interfaceState, metrics: metrics, deviceMetrics: deviceMetrics, isMediaInputExpanded: isMediaInputExpanded)
         }
     }
     
-    override public func updateLayout(width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat, additionalSideInsets: UIEdgeInsets, maxHeight: CGFloat, isSecondary: Bool, transition: ContainedViewLayoutTransition, interfaceState: ChatPresentationInterfaceState, metrics: LayoutMetrics, isMediaInputExpanded: Bool) -> CGFloat {
-        self.validLayout = (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, metrics, isSecondary, isMediaInputExpanded)
+    override public func updateLayout(width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat, additionalSideInsets: UIEdgeInsets, maxHeight: CGFloat, maxOverlayHeight: CGFloat, isSecondary: Bool, transition: ContainedViewLayoutTransition, interfaceState: ChatPresentationInterfaceState, metrics: LayoutMetrics, deviceMetrics: DeviceMetrics, isMediaInputExpanded: Bool) -> CGFloat {
+        self.validLayout = (width, leftInset, rightInset, bottomInset, additionalSideInsets, maxHeight, maxOverlayHeight, metrics, isSecondary, isMediaInputExpanded, deviceMetrics)
+        
+        var leftInset = leftInset + 8.0
+        var rightInset = rightInset + 8.0
+        
+        let compactBottomSideInset = self.compactBottomSideInset(bottomInset: bottomInset, deviceMetrics: deviceMetrics)
+        leftInset += compactBottomSideInset
+        rightInset += compactBottomSideInset
         
         let panelHeight = defaultHeight(metrics: metrics)
         
@@ -481,14 +589,14 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             width -= additionalSideInsets.right
         }
         
-        var tagButton: HighlightableButtonNode?
+        var tagButton: GlassButtonView?
         if !self.tagButton.isHidden {
             tagButton = self.tagButton
         } else if !self.tagEditButton.isHidden {
             tagButton = self.tagEditButton
         }
         
-        var buttons: [HighlightableButtonNode]
+        var buttons: [GlassButtonView] = []
         if self.reportButton.isHidden {
             if let tagButton {
                 buttons = [
@@ -540,6 +648,8 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             }
         }
         
+        let buttonSize = CGSize(width: 40.0, height: 40.0)
+
         // MARK: Swiftgram
         reportButton.isHidden = true
         buttons = [
@@ -551,24 +661,24 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             self.forwardHideNamesButton,
             self.forwardButton
         ].filter { !$0.isHidden }
-        
-        let buttonSize = CGSize(width: 57.0, height: panelHeight)
+        //
         
         let availableWidth = width - leftInset - rightInset
         let spacing: CGFloat = floor((availableWidth - buttonSize.width * CGFloat(buttons.count)) / CGFloat(buttons.count - 1))
         var offset: CGFloat = leftInset
         for i in 0 ..< buttons.count {
             let button = buttons[i]
+            let buttonFrame: CGRect
             if i == buttons.count - 1 {
-                button.frame = CGRect(origin: CGPoint(x: width - rightInset - buttonSize.width, y: 0.0), size: buttonSize)
+                buttonFrame = CGRect(origin: CGPoint(x: width - rightInset - buttonSize.width, y: 0.0), size: buttonSize)
             } else {
-                button.frame = CGRect(origin: CGPoint(x: offset, y: 0.0), size: buttonSize)
+                buttonFrame = CGRect(origin: CGPoint(x: offset, y: 0.0), size: buttonSize)
             }
+            transition.updateFrame(view: button, frame: buttonFrame)
+            button.update(theme: interfaceState.theme, preferClearGlass: interfaceState.preferredGlassType == .clear, size: buttonFrame.size, transition: ComponentTransition(transition))
+            
             offset += buttonSize.width + spacing
         }
-        
-        transition.updateAlpha(node: self.separatorNode, alpha: isSecondary ? 1.0 : 0.0)
-        self.separatorNode.frame = CGRect(origin: CGPoint(x: 0.0, y: panelHeight), size: CGSize(width: width, height: UIScreenPixel))
         
         if let reactionContextNode = self.reactionOverlayContainer.reactionContextNode, let tagButton {
             let isFirstTime = reactionContextNode.bounds.isEmpty

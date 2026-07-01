@@ -1,5 +1,9 @@
 load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
 
+sgdeps = [
+    "//Swiftgram/SGSimpleSettings:SGSimpleSettings"
+]
+
 swift_library(
     name = "ChatPresentationInterfaceState",
     module_name = "ChatPresentationInterfaceState",
@@ -9,7 +13,7 @@ swift_library(
     copts = [
         "-warnings-as-errors",
     ],
-    deps = [
+    deps = sgdeps + [
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",
         "//submodules/Display:Display",
@@ -22,6 +26,8 @@ swift_library(
         "//submodules/ChatContextQuery",
         "//submodules/TooltipUI",
         "//submodules/AudioWaveform",
+        "//submodules/UndoUI",
+        "//submodules/TextFormat",
     ],
     visibility = [
         "//visibility:public",

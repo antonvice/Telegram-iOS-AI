@@ -7,7 +7,6 @@ import TelegramPresentationData
 import AppBundle
 import ChatListUI
 import AccountContext
-import Postbox
 import TelegramCore
 
 final class GreetingMessageListItemComponent: Component {
@@ -72,6 +71,7 @@ final class GreetingMessageListItemComponent: Component {
         private var itemNode: ListViewItemNode?
         
         var customUpdateIsHighlighted: ((Bool) -> Void)?
+        var enumerateSiblings: (((UIView) -> Void) -> Void)?
         private(set) var separatorInset: CGFloat = 0.0
         
         override init(frame: CGRect) {
@@ -196,6 +196,8 @@ final class GreetingMessageListItemComponent: Component {
                     },
                     performActiveSessionAction: { _, _ in
                     },
+                    performBotConnectionReviewAction: { _, _ in
+                    },
                     openChatFolderUpdates: {
                     },
                     hideChatFolderUpdates: {
@@ -203,8 +205,6 @@ final class GreetingMessageListItemComponent: Component {
                     openStories: { _, _ in
                     },
                     openStarsTopup: { _ in
-                    },
-                    dismissNotice: { _ in
                     },
                     editPeer: { _ in
                     },
@@ -227,7 +227,7 @@ final class GreetingMessageListItemComponent: Component {
                 context: component.context,
                 chatListLocation: .chatList(groupId: .root),
                 filterData: nil,
-                index: EngineChatList.Item.Index.chatList(ChatListIndex(pinningIndex: nil, messageIndex: component.message.index)),
+                index: EngineChatList.Item.Index.chatList(EngineChatListIndex(pinningIndex: nil, messageIndex: component.message.index)),
                 content: .peer(ChatListItemContent.PeerData(
                     messages: [component.message],
                     peer: EngineRenderedPeer(peer: component.accountPeer),
@@ -237,6 +237,7 @@ final class GreetingMessageListItemComponent: Component {
                     presence: nil,
                     hasUnseenMentions: false,
                     hasUnseenReactions: false,
+                    hasUnseenPollVotes: false,
                     draftState: nil,
                     mediaDraftContentType: nil,
                     inputActivities: nil,

@@ -4,7 +4,6 @@ import Photos
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -205,7 +204,7 @@ final class ForumSettingsScreenComponent: Component {
                             return context.engine.peers.setChannelForumMode(id: upgradedPeerId, isForum: true, displayForumAsTabs: mode == .tabs)
                         })
                         |> map(Optional.init)
-                        |> `catch` { [weak self] error -> Signal<PeerId?, NoError> in
+                        |> `catch` { [weak self] error -> Signal<EnginePeer.Id?, NoError> in
                             guard let self, let controller = self.environment?.controller() else {
                                 return .single(nil)
                             }
@@ -221,7 +220,7 @@ final class ForumSettingsScreenComponent: Component {
                             }
                             return .single(nil)
                         }
-                        |> mapToSignal { upgradedPeerId -> Signal<PeerId?, NoError> in
+                        |> mapToSignal { upgradedPeerId -> Signal<EnginePeer.Id?, NoError> in
                             guard let upgradedPeerId = upgradedPeerId else {
                                 return .single(nil)
                             }
@@ -425,6 +424,7 @@ final class ForumSettingsScreenComponent: Component {
             var generalSectionItems: [AnyComponentWithIdentity<Empty>] = []
             generalSectionItems.append(AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                 theme: environment.theme,
+                style: .glass,
                 title: AnyComponent(VStack([
                     AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
@@ -448,6 +448,7 @@ final class ForumSettingsScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: nil,
                     footer: nil,
                     items: generalSectionItems
@@ -471,6 +472,7 @@ final class ForumSettingsScreenComponent: Component {
                 transition: transition,
                 component: AnyComponent(ListSectionComponent(
                     theme: environment.theme,
+                    style: .glass,
                     header: AnyComponent(MultilineTextComponent(
                         text: .plain(NSAttributedString(
                             string: environment.strings.PeerInfo_Topics_DisplayAs,

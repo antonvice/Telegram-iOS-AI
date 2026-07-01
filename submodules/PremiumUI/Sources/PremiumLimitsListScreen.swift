@@ -3,7 +3,6 @@ import UIKit
 import Display
 import AsyncDisplayKit
 import TelegramCore
-import Postbox
 import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
@@ -103,20 +102,9 @@ public class PremiumLimitsListScreen: ViewController {
             
             self.appIcons = controller.context.sharedContext.applicationBindings.getAvailableAlternateIcons()
             
-            let stickersKey: PostboxViewKey = .orderedItemList(id: Namespaces.OrderedItemList.CloudPremiumStickers)
             self.disposable = (combineLatest(
                 queue: Queue.mainQueue(),
-                context.account.postbox.combinedView(keys: [stickersKey])
-                |> map { views -> [OrderedItemListEntry]? in
-                    if let view = views.views[stickersKey] as? OrderedItemListView {
-                        return view.items
-                    } else {
-                        return nil
-                    }
-                }
-                |> filter { items in
-                    return items != nil
-                }
+                context.engine.data.subscribe(TelegramEngine.EngineData.Item.OrderedLists.ListItems(collectionId: Namespaces.OrderedItemList.CloudPremiumStickers))
                 |> take(1),
                 context.engine.data.get(
                     TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId),
@@ -137,11 +125,9 @@ public class PremiumLimitsListScreen: ViewController {
                 }
                 
                 var result: [TelegramMediaFile.Accessor] = []
-                if let items = items {
-                    for item in items {
-                        if let mediaItem = item.contents.get(RecentMediaItem.self) {
-                            result.append(mediaItem.media)
-                        }
+                for item in items {
+                    if let mediaItem = item.contents.get(RecentMediaItem.self) {
+                        result.append(mediaItem.media)
                     }
                 }
                 return (result.map { file -> TelegramMediaFile in
@@ -864,6 +850,46 @@ public class PremiumLimitsListScreen: ViewController {
                     )
                 )
                 
+                availableItems[.copyProtection] = DemoPagerComponent.Item(
+                    AnyComponentWithIdentity(
+                        id: PremiumDemoScreen.Subject.copyProtection,
+                        component: AnyComponent(
+                            PageComponent(
+                                content: AnyComponent(PhoneDemoComponent(
+                                    context: context,
+                                    position: .top,
+                                    model: .island,
+                                    videoFile: videos["pm_noforwards"],
+                                    decoration: .badgeStars
+                                )),
+                                title: strings.Premium_CopyProtection,
+                                text: strings.Premium_CopyProtectionInfo,
+                                textColor: textColor
+                            )
+                        )
+                    )
+                )
+                
+                availableItems[.aiTools] = DemoPagerComponent.Item(
+                    AnyComponentWithIdentity(
+                        id: PremiumDemoScreen.Subject.aiTools,
+                        component: AnyComponent(
+                            PageComponent(
+                                content: AnyComponent(PhoneDemoComponent(
+                                    context: context,
+                                    position: .top,
+                                    model: .island,
+                                    videoFile: videos["ai_compose"],
+                                    decoration: .badgeStars
+                                )),
+                                title: strings.Premium_AiTools,
+                                text: strings.Premium_AiToolsInfo,
+                                textColor: textColor
+                            )
+                        )
+                    )
+                )
+                
                 availableItems[.business] = DemoPagerComponent.Item(
                     AnyComponentWithIdentity(
                         id: PremiumDemoScreen.Subject.business,
@@ -1535,7 +1561,7 @@ private class FooterNode: ASDisplayNode {
         self.backgroundNode = NavigationBackgroundNode(color: theme.rootController.tabBar.backgroundColor)
         self.separatorNode = ASDisplayNode()
         
-        self.buttonNode = SolidRoundedButtonNode(theme: SolidRoundedButtonTheme(backgroundColor: .black, foregroundColor: .white), height: 50.0, cornerRadius: 11.0, gloss: gloss)
+        self.buttonNode = SolidRoundedButtonNode(theme: SolidRoundedButtonTheme(backgroundColor: .black, foregroundColor: .white), height: 52.0, cornerRadius: 26.0, isShimmering: gloss)
         self.buttonNode.title = title
         
         self.coverNode = ASDisplayNode()
@@ -1593,7 +1619,7 @@ private class FooterNode: ASDisplayNode {
     func updateLayout(layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) -> CGFloat {
         self.validLayout = layout
         
-        let buttonInset: CGFloat = 16.0
+        let buttonInset: CGFloat = 30.0
         let buttonWidth = layout.size.width - layout.safeInsets.left - layout.safeInsets.right - buttonInset * 2.0
         let buttonHeight = self.buttonNode.updateLayout(width: buttonWidth, transition: transition)
         let bottomPanelPadding: CGFloat = 12.0
@@ -1603,7 +1629,7 @@ private class FooterNode: ASDisplayNode {
         var buttonOffset: CGFloat = 20.0
         if let order, order.count > 1 {
             panelHeight += 20.0
-            buttonOffset += 20.0
+            buttonOffset += 19.0
         }
         
         let panelFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: layout.size.width, height: panelHeight))

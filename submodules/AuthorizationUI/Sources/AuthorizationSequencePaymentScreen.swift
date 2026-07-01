@@ -3,7 +3,6 @@ import UIKit
 import Display
 import AsyncDisplayKit
 import SwiftSignalKit
-import Postbox
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -28,6 +27,8 @@ import CoreTelephony
 import PhoneNumberFormat
 import PlainButtonComponent
 import StoreKit
+import DeviceModel
+import GlassBarButtonComponent
 
 final class AuthorizationSequencePaymentScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -39,6 +40,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
     let phoneNumber: String
     let phoneCodeHash: String
     let storeProduct: String
+    let premiumDays: Int32
     let supportEmailAddress: String
     let supportEmailSubject: String
     
@@ -50,6 +52,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
         phoneNumber: String,
         phoneCodeHash: String,
         storeProduct: String,
+        premiumDays: Int32,
         supportEmailAddress: String,
         supportEmailSubject: String
     ) {
@@ -60,6 +63,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
         self.phoneNumber = phoneNumber
         self.phoneCodeHash = phoneCodeHash
         self.storeProduct = storeProduct
+        self.premiumDays = premiumDays
         self.supportEmailAddress = supportEmailAddress
         self.supportEmailSubject = supportEmailSubject
     }
@@ -115,7 +119,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
             self.state?.updated()
             
             let (currency, amount) = storeProduct.priceCurrencyAndAmount
-            let purpose: AppStoreTransactionPurpose = .authCode(restore: false, phoneNumber: component.phoneNumber, phoneCodeHash: component.phoneCodeHash, currency: currency, amount: amount)
+            let purpose: AppStoreTransactionPurpose = .authCode(restore: false, phoneNumber: component.phoneNumber, phoneCodeHash: component.phoneCodeHash, premiumDays: component.premiumDays, currency: currency, amount: amount)
             let _ = (component.engine.payments.canPurchasePremium(purpose: purpose)
             |> deliverOnMainQueue).start(next: { [weak self] available in
                 guard let self else {
@@ -168,20 +172,13 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                                 title: nil,
                                 text: errorText,
                                 actions: [
-                                    TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {}),
-                                    TextAlertAction(type: .defaultAction, title: presentationData.strings.Login_PhoneNumberHelp, action: { [weak controller] in
-                                        guard let controller else {
+                                    TextAlertAction(type: .genericAction, title: presentationData.strings.Common_OK, action: {}),
+                                    TextAlertAction(type: .defaultAction, title: presentationData.strings.Login_PhoneNumberHelp, action: { [weak self] in
+                                        guard let self else {
                                             return
                                         }
-                                        let formattedNumber = formatPhoneNumber(component.phoneNumber)
-                                        let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
-                                        let systemVersion = UIDevice.current.systemVersion
-                                        let locale = Locale.current.identifier
-                                        let carrier = CTCarrier()
-                                        let mnc = carrier.mobileNetworkCode ?? "none"
-                                        let errorString: String = "\(errorCode): \(errorText)"
                                         
-                                        AuthorizationSequenceController.presentEmailComposeController(address: component.supportEmailAddress, subject: component.supportEmailSubject, body: presentationData.strings.Login_PhoneGenericEmailBody(formattedNumber, errorString, appVersion, systemVersion, locale, mnc).string, from: controller, presentationData: presentationData)
+                                        self.displaySendEmail(error: errorText, errorCode: "\(errorCode)")
                                     })
                                 ]
                             )
@@ -193,6 +190,35 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                     self.state?.updated(transition: .immediate)
                 }
             })
+        }
+        
+        private func displaySendEmail(error: String?, errorCode: String?) {
+            guard let component = self.component, let environment = self.environment, let controller = environment.controller() else {
+                return
+            }
+            
+            let formattedNumber = "\(component.phoneNumber)"
+            let device = DeviceModel.currentModelCode()
+            let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
+            let systemVersion = UIDevice.current.systemVersion
+            let locale = Locale.current.identifier
+            
+            let issue = error ?? "unknown"
+            let errorCode = errorCode ?? "unknown"
+            
+            let body = environment.strings.Login_PhonePaidEmailText(
+                device,
+                systemVersion,
+                locale,
+                formattedNumber,
+                "1",
+                appVersion,
+                issue,
+                errorCode
+            ).string
+            
+            let presentationData = component.presentationData
+            AuthorizationSequenceController.presentEmailComposeController(sharedContext: component.sharedContext, address: component.supportEmailAddress, subject: environment.strings.Login_PhonePaidEmailSubject, body: body, from: controller, presentationData: presentationData)
         }
         
         func update(component: AuthorizationSequencePaymentScreenComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
@@ -227,44 +253,29 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
             
             let sideInset: CGFloat = 16.0 + environment.safeInsets.left
             
-            let presentationData = component.presentationData
             let helpButtonSize = self.helpButton.update(
                 transition: transition,
-                component: AnyComponent(PlainButtonComponent(
-                    content: AnyComponent(MultilineTextComponent(
-                        text: .plain(NSAttributedString(string: environment.strings.Login_PhoneNumberHelp, font: Font.regular(17.0), textColor: environment.theme.list.itemAccentColor))
-                    )),
-                    minSize: CGSize(width: 0.0, height: 44.0),
-                    contentInsets: UIEdgeInsets(top: 0.0, left: 8.0, bottom: 0.0, right: 8.0),
-                    action: { [weak self] in
-                        guard let self, let environment = self.environment, let controller = environment.controller() else {
-                            return
+                component: AnyComponent(
+                    GlassBarButtonComponent(
+                        size: nil,
+                        backgroundColor: nil,
+                        isDark: environment.theme.overallDarkAppearance,
+                        state: .glass,
+                        component: AnyComponentWithIdentity(id: "label", component: AnyComponent(MultilineTextComponent(
+                            text: .plain(NSAttributedString(string: environment.strings.Login_PhoneNumberHelp, font: Font.regular(17.0), textColor: environment.theme.chat.inputPanel.panelControlColor))
+                        ))),
+                        action: { [weak self] _ in
+                            guard let self else {
+                                return
+                            }
+                            self.displaySendEmail(error: nil, errorCode: nil)
                         }
-                        let formattedNumber = formatPhoneNumber(component.phoneNumber)
-                        let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
-                        let systemVersion = UIDevice.current.systemVersion
-                        let region = SKPaymentQueue.default().storefront?.countryCode ?? ""
-                        let dateFormatter = DateFormatter()
-                        dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss zzz"
-                        let dateString = dateFormatter.string(from: Date())
-                        
-                        let body = environment.strings.Login_PhonePaidEmailBody(
-                            formattedNumber,
-                            appVersion,
-                            systemVersion,
-                            region,
-                            dateString
-                        ).string
-                        
-                        AuthorizationSequenceController.presentEmailComposeController(address: component.supportEmailAddress, subject: environment.strings.Login_PhonePaidEmailSubject, body: body, from: controller, presentationData: presentationData)
-                    },
-                    animateScale: false,
-                    animateContents: false
-                )),
+                    )
+                ),
                 environment: {},
-                containerSize: CGSize(width: 200.0, height: 100.0)
+                containerSize: CGSize(width: 200.0, height: 44.0)
             )
-            let helpButtonFrame = CGRect(origin: CGPoint(x: availableSize.width - 8.0 - helpButtonSize.width, y: environment.statusBarHeight), size: helpButtonSize)
+            let helpButtonFrame = CGRect(origin: CGPoint(x: availableSize.width - 16.0 - helpButtonSize.width, y: environment.navigationHeight - helpButtonSize.height - 6.0), size: helpButtonSize)
             if let helpButtonView = self.helpButton.view {
                 if helpButtonView.superview == nil {
                     self.addSubview(helpButtonView)
@@ -328,13 +339,24 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                     ))
                 )
             )
+            
+            let supportText: String
+            if component.premiumDays == 7 {
+                supportText = environment.strings.Login_Fee_Support_Text
+            } else if component.premiumDays > 0 {
+                let daysString = environment.strings.Login_Fee_Support_NewText_Days(component.premiumDays)
+                supportText = environment.strings.Login_Fee_Support_NewText(daysString).string
+            } else {
+                supportText = environment.strings.Login_Fee_Support_NewTextNone
+            }
+            
             items.append(
                 AnyComponentWithIdentity(
                     id: "support",
                     component: AnyComponent(ParagraphComponent(
                         title: environment.strings.Login_Fee_Support_Title,
                         titleColor: textColor,
-                        text: environment.strings.Login_Fee_Support_Text,
+                        text: supportText,
                         textColor: secondaryTextColor,
                         iconName: "Premium/Authorization/Support",
                         iconColor: linkColor,
@@ -346,7 +368,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                                 sharedContext: component.sharedContext,
                                 engine: component.engine,
                                 inAppPurchaseManager: component.inAppPurchaseManager,
-                                source: .auth(product.price),
+                                source: .auth(product.price, component.premiumDays),
                                 proceed: { [weak self] in
                                     self?.proceed()
                                 }
@@ -364,7 +386,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                 containerSize: CGSize(width: availableSize.width - sideInset * 2.0, height: availableSize.height)
             )
             
-            let buttonHeight: CGFloat = 50.0
+            let buttonHeight: CGFloat = 52.0
             let bottomPanelPadding: CGFloat = 12.0
             let titleSpacing: CGFloat = -24.0
             let listSpacing: CGFloat = 12.0
@@ -394,7 +416,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                 listView.frame = CGRect(origin: CGPoint(x: floor((availableSize.width - listSize.width) / 2.0), y: originY), size: listSize)
             }
         
-            let bottomInset: CGFloat = environment.safeInsets.bottom > 0.0 ? environment.safeInsets.bottom + 5.0 : bottomPanelPadding
+            let bottomInset: CGFloat = environment.safeInsets.bottom > 0.0 ? environment.safeInsets.bottom + 10.0 : bottomPanelPadding
             let bottomPanelHeight = bottomPanelPadding + buttonHeight + bottomInset
                                     
             let priceString: String
@@ -405,22 +427,32 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
             }
             
             let buttonString = environment.strings.Login_Fee_SignUp(priceString).string
+            let buttonSubtitle: String
+            if component.premiumDays == 7 {
+                buttonSubtitle = environment.strings.Login_Fee_GetPremiumForAWeek
+            } else if component.premiumDays > 0 {
+                let daysString = environment.strings.Login_Fee_GetPremiumForDays_Days(component.premiumDays)
+                buttonSubtitle = environment.strings.Login_Fee_GetPremiumForDays(daysString).string
+            } else {
+                buttonSubtitle = environment.strings.Login_Fee_GetPremiumNone
+            }
+            
             let buttonAttributedString = NSMutableAttributedString(string: buttonString, font: Font.semibold(17.0), textColor: environment.theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
             let buttonSize = self.button.update(
                 transition: transition,
                 component: AnyComponent(ButtonComponent(
                     background: ButtonComponent.Background(
+                        style: .glass,
                         color: environment.theme.list.itemCheckColors.fillColor,
                         foreground: environment.theme.list.itemCheckColors.foregroundColor,
-                        pressedColor: environment.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.9),
-                        cornerRadius: 10.0
+                        pressedColor: environment.theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.9)
                     ),
                     content: AnyComponentWithIdentity(
                         id: AnyHashable(buttonString),
                         component: AnyComponent(
                             VStack([
                                 AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(text: .plain(buttonAttributedString)))),
-                                AnyComponentWithIdentity(id: AnyHashable(1), component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: environment.strings.Login_Fee_GetPremiumForAWeek, font: Font.medium(11.0), textColor: environment.theme.list.itemCheckColors.foregroundColor.withAlphaComponent(0.7), paragraphAlignment: .center)))))
+                                AnyComponentWithIdentity(id: AnyHashable(1), component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: buttonSubtitle, font: Font.medium(11.0), textColor: environment.theme.list.itemCheckColors.foregroundColor.withAlphaComponent(0.7), paragraphAlignment: .center)))))
                             ], spacing: 1.0)
                         )
                     ),
@@ -431,7 +463,7 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
                     }
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset * 2.0, height: buttonHeight)
+                containerSize: CGSize(width: availableSize.width - 30.0 * 2.0, height: buttonHeight)
             )
             if let buttonView = self.button.view {
                 if buttonView.superview == nil {
@@ -462,6 +494,7 @@ public final class AuthorizationSequencePaymentScreen: ViewControllerComponentCo
         phoneNumber: String,
         phoneCodeHash: String,
         storeProduct: String,
+        premiumDays: Int32,
         supportEmailAddress: String,
         supportEmailSubject: String,
         back: @escaping () -> Void
@@ -474,6 +507,7 @@ public final class AuthorizationSequencePaymentScreen: ViewControllerComponentCo
             phoneNumber: phoneNumber,
             phoneCodeHash: phoneCodeHash,
             storeProduct: storeProduct,
+            premiumDays: premiumDays,
             supportEmailAddress: supportEmailAddress,
             supportEmailSubject: supportEmailSubject
         ), navigationBarAppearance: .transparent, theme: .default, updatedPresentationData: (initial: presentationData, signal: .single(presentationData)))

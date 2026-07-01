@@ -4,7 +4,6 @@ import Display
 import ComponentFlow
 import MultilineTextComponent
 import TelegramCore
-import Postbox
 import TelegramPresentationData
 import ComponentDisplayAdapters
 import AccountContext
@@ -36,7 +35,7 @@ private func cancelContextGestures(view: UIView) {
     }
 }
 
-final class StoryItemSetViewListComponent: Component {
+public final class StoryItemSetViewListComponent: Component {
     final class AnimationHint {
         let synchronous: Bool
         
@@ -45,10 +44,10 @@ final class StoryItemSetViewListComponent: Component {
         }
     }
     
-    final class SharedListsContext {
-        var viewLists: [StoryId: EngineStoryViewListContext] = [:]
+    public final class SharedListsContext {
+        var viewLists: [EngineStoryId: EngineStoryViewListContext] = [:]
         
-        init() {
+        public init() {
         }
     }
     
@@ -129,7 +128,7 @@ final class StoryItemSetViewListComponent: Component {
         self.controller = controller
     }
 
-    static func ==(lhs: StoryItemSetViewListComponent, rhs: StoryItemSetViewListComponent) -> Bool {
+    public static func ==(lhs: StoryItemSetViewListComponent, rhs: StoryItemSetViewListComponent) -> Bool {
         if lhs.theme !== rhs.theme {
             return false
         }
@@ -294,7 +293,7 @@ final class StoryItemSetViewListComponent: Component {
         var requestedLoadMoreToken: EngineStoryViewListContext.LoadMoreToken?
         
         private var previewedItemDisposable: Disposable?
-        private var previewedItemId: StoryId?
+        private var previewedItemId: EngineStoryId?
         
         var eventCycleState: EventCycleState?
         
@@ -345,7 +344,7 @@ final class StoryItemSetViewListComponent: Component {
             self.previewedItemDisposable?.dispose()
         }
         
-        func setPreviewedItem(signal: Signal<StoryId?, NoError>) {
+        func setPreviewedItem(signal: Signal<EngineStoryId?, NoError>) {
             self.previewedItemDisposable?.dispose()
             self.previewedItemDisposable = (signal |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] previewedItemId in
                 guard let self else {
@@ -369,7 +368,7 @@ final class StoryItemSetViewListComponent: Component {
             })
         }
         
-        func sourceView(storyId: StoryId) -> UIView? {
+        func sourceView(storyId: EngineStoryId) -> UIView? {
             for (itemId, visibleItem) in self.visibleItems {
                 if let itemView = visibleItem.view as? PeerListItemComponent.View {
                     if itemId.peerId == storyId.peerId && itemId.storyId == storyId.id {
@@ -808,11 +807,11 @@ final class StoryItemSetViewListComponent: Component {
                     }
                     if self.configuration == ContentConfigurationKey(listMode: .everyone, sortMode: defaultSortMode) {
                         let viewList: EngineStoryViewListContext
-                        if let current = component.sharedListsContext.viewLists[StoryId(peerId: component.peerId, id: component.storyItem.id)] {
+                        if let current = component.sharedListsContext.viewLists[EngineStoryId(peerId: component.peerId, id: component.storyItem.id)] {
                             viewList = current
                         } else {
                             viewList = component.context.engine.messages.storyViewList(peerId: component.peerId, id: component.storyItem.id, views: views, listMode: .everyone, sortMode: defaultSortMode.sortMode)
-                            component.sharedListsContext.viewLists[StoryId(peerId: component.peerId, id: component.storyItem.id)] = viewList
+                            component.sharedListsContext.viewLists[EngineStoryId(peerId: component.peerId, id: component.storyItem.id)] = viewList
                         }
                         self.viewList = viewList
                     } else {
@@ -823,7 +822,7 @@ final class StoryItemSetViewListComponent: Component {
                         case .contacts:
                             mappedListMode = .contacts
                         }
-                        self.viewList = component.context.engine.messages.storyViewList(peerId: component.peerId, id: component.storyItem.id, views: views, listMode: mappedListMode, sortMode: self.configuration.sortMode.sortMode, parentSource: component.sharedListsContext.viewLists[StoryId(peerId: component.peerId, id: component.storyItem.id)])
+                        self.viewList = component.context.engine.messages.storyViewList(peerId: component.peerId, id: component.storyItem.id, views: views, listMode: mappedListMode, sortMode: self.configuration.sortMode.sortMode, parentSource: component.sharedListsContext.viewLists[EngineStoryId(peerId: component.peerId, id: component.storyItem.id)])
                     }
                 }
             }
@@ -1285,7 +1284,7 @@ final class StoryItemSetViewListComponent: Component {
         }
     }
 
-    final class View: UIView, UIScrollViewDelegate {
+    public final class View: UIView, UIScrollViewDelegate {
         private let navigationBarBackground: BlurredBackgroundView
         private let navigationSearch = ComponentView<Empty>()
         private let navigationSeparator: SimpleLayer
@@ -1344,7 +1343,7 @@ final class StoryItemSetViewListComponent: Component {
             self.mainViewListDisposable?.dispose()
         }
         
-        override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             if !self.backgroundView.frame.contains(point) && !self.navigationContainerView.frame.contains(point) {
                 return nil
             }
@@ -1352,11 +1351,11 @@ final class StoryItemSetViewListComponent: Component {
             return super.hitTest(point, with: event)
         }
         
-        public func setPreviewedItem(signal: Signal<StoryId?, NoError>) {
+        public func setPreviewedItem(signal: Signal<EngineStoryId?, NoError>) {
             self.currentContentView?.setPreviewedItem(signal: signal)
         }
         
-        public func sourceView(storyId: StoryId) -> UIView? {
+        public func sourceView(storyId: EngineStoryId) -> UIView? {
             self.currentContentView?.sourceView(storyId: storyId)
         }
         
@@ -1397,7 +1396,7 @@ final class StoryItemSetViewListComponent: Component {
                     return generateTintedImage(image: UIImage(bundleImageName: "Stories/Context Menu/Repost"), color: theme.contextMenu.primaryColor)
                 }, additionalLeftIcon: { theme in
                     if sortMode != .repostsFirst {
-                        return nil
+                        return UIImage()
                     }
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.contextMenu.primaryColor)
                 }, action: { [weak self] _, a in
@@ -1416,7 +1415,7 @@ final class StoryItemSetViewListComponent: Component {
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Reactions"), color: theme.contextMenu.primaryColor)
                 }, additionalLeftIcon: { theme in
                     if sortMode != .reactionsFirst {
-                        return nil
+                        return UIImage()
                     }
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.contextMenu.primaryColor)
                 }, action: { [weak self] _, a in
@@ -1435,7 +1434,7 @@ final class StoryItemSetViewListComponent: Component {
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Time"), color: theme.contextMenu.primaryColor)
             }, additionalLeftIcon: { theme in
                 if sortMode != .recentFirst {
-                    return nil
+                    return UIImage()
                 }
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.contextMenu.primaryColor)
             }, action: { [weak self] _, a in
@@ -1458,7 +1457,7 @@ final class StoryItemSetViewListComponent: Component {
             
             let contextItems = ContextController.Items(content: .list(items))
             
-            let contextController = ContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: controller, sourceView: sourceView, position: .bottom)), items: .single(contextItems), gesture: nil)
+            let contextController = makeContextController(presentationData: presentationData, source: .reference(HeaderContextReferenceContentSource(controller: controller, sourceView: sourceView, position: .bottom)), items: .single(contextItems), gesture: nil)
             
             sourceView.alpha = 0.5
             contextController.dismissed = { [weak self, weak sourceView] in
@@ -1505,11 +1504,11 @@ final class StoryItemSetViewListComponent: Component {
                 
                 if let views = component.storyItem.views {
                     let viewList: EngineStoryViewListContext
-                    if let current = component.sharedListsContext.viewLists[StoryId(peerId: component.peerId, id: component.storyItem.id)] {
+                    if let current = component.sharedListsContext.viewLists[EngineStoryId(peerId: component.peerId, id: component.storyItem.id)] {
                         viewList = current
                     } else {
                         viewList = component.context.engine.messages.storyViewList(peerId: component.peerId, id: component.storyItem.id, views: views, listMode: .everyone, sortMode: .reactionsFirst)
-                        component.sharedListsContext.viewLists[StoryId(peerId: component.peerId, id: component.storyItem.id)] = viewList
+                        component.sharedListsContext.viewLists[EngineStoryId(peerId: component.peerId, id: component.storyItem.id)] = viewList
                     }
                     self.mainViewList = viewList
                     self.mainViewListDisposable = (viewList.state
@@ -1907,11 +1906,11 @@ final class StoryItemSetViewListComponent: Component {
         }
     }
 
-    func makeView() -> View {
+    public func makeView() -> View {
         return View(frame: CGRect())
     }
     
-    func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+    public func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
     }
 }

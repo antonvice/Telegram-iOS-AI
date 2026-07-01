@@ -1,5 +1,6 @@
 import SGStrings
 import Foundation
+import Foundation
 import UIKit
 import Display
 import ComponentFlow
@@ -10,7 +11,7 @@ import TelegramPresentationData
 import PresentationDataUtils
 import ViewControllerComponent
 import AccountContext
-import SolidRoundedButtonComponent
+import ButtonComponent
 import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import BundleIconComponent
@@ -36,6 +37,12 @@ import EmojiActionIconComponent
 import ScrollComponent
 import PremiumStarComponent
 import PremiumCoinComponent
+import EdgeEffect
+
+public enum PremiumIntroEntryTag {
+    case doNotHideAds
+}
+private let doNotHideAdsTag = GenericComponentViewTag()
 
 public enum PremiumSource: Equatable {
     public static func == (lhs: PremiumSource, rhs: PremiumSource) -> Bool {
@@ -310,8 +317,20 @@ public enum PremiumSource: Equatable {
             } else {
                 return false
             }
-        case let .auth(lhsPrice):
-            if case let .auth(rhsPrice) = rhs, lhsPrice == rhsPrice {
+        case .copyProtection:
+            if case .copyProtection = rhs {
+                return true
+            } else {
+                return false
+            }
+        case .aiTools:
+            if case .aiTools = rhs {
+                return true
+            } else {
+                return false
+            }
+        case let .auth(lhsPrice, lhsDays):
+            if case let .auth(rhsPrice, rhsDays) = rhs, lhsPrice == rhsPrice, lhsDays == rhsDays {
                 return true
             } else {
                 return false
@@ -370,7 +389,9 @@ public enum PremiumSource: Equatable {
     case folderTags
     case messageEffects
     case todo
-    case auth(String)
+    case copyProtection
+    case aiTools
+    case auth(String, Int32)
     case premiumGift(TelegramMediaFile)
     
     var identifier: String? {
@@ -467,6 +488,10 @@ public enum PremiumSource: Equatable {
             return "effects"
         case .todo:
             return "todo"
+        case .copyProtection:
+            return "pm_noforwards"
+        case .aiTools:
+            return "ai_compose"
         case .auth:
             return "auth"
         case .premiumGift:
@@ -500,6 +525,8 @@ public enum PremiumPerk: CaseIterable {
     case folderTags
     case messageEffects
     case todo
+    case copyProtection
+    case aiTools
     
     case businessLocation
     case businessHours
@@ -535,7 +562,9 @@ public enum PremiumPerk: CaseIterable {
             .folderTags,
             .business,
             .messageEffects,
-            .todo
+            .todo,
+            .copyProtection,
+            .aiTools
         ]
     }
     
@@ -611,6 +640,10 @@ public enum PremiumPerk: CaseIterable {
             return "effects"
         case .todo:
             return "todo"
+        case .copyProtection:
+            return "pm_noforwards"
+        case .aiTools:
+            return "ai_compose"
         case .business:
             return "business"
         case .businessLocation:
@@ -682,6 +715,10 @@ public enum PremiumPerk: CaseIterable {
             return strings.Premium_MessageEffects
         case .todo:
             return strings.Premium_Todo
+        case .copyProtection:
+            return strings.Premium_CopyProtection
+        case .aiTools:
+            return strings.Premium_AiTools
         case .businessLocation:
             return strings.Business_Location
         case .businessHours:
@@ -751,6 +788,10 @@ public enum PremiumPerk: CaseIterable {
             return strings.Premium_MessageEffectsInfo
         case .todo:
             return strings.Premium_TodoInfo
+        case .copyProtection:
+            return strings.Premium_CopyProtectionInfo
+        case .aiTools:
+            return strings.Premium_AiToolsInfo
         case .businessLocation:
             return strings.Business_LocationInfo
         case .businessHours:
@@ -773,69 +814,73 @@ public enum PremiumPerk: CaseIterable {
     var iconName: String {
         switch self {
         case .doubleLimits:
-            return "Premium/Perk/Limits"
+            return "Item List/Icons/X2"
         case .moreUpload:
-            return "Premium/Perk/Upload"
+            return "Item List/Icons/File"
         case .fasterDownload:
-            return "Premium/Perk/Speed"
+            return "Item List/Icons/Speed"
         case .voiceToText:
-            return "Premium/Perk/Voice"
+            return "Item List/Icons/Microphone"
         case .noAds:
-            return "Premium/Perk/NoAds"
+            return "Item List/Icons/NoAds"
         case .uniqueReactions:
-            return "Premium/Perk/Reactions"
+            return "Item List/Icons/Reactions"
         case .premiumStickers:
-            return "Premium/Perk/Stickers"
+            return "Item List/Icons/Sticker"
         case .advancedChatManagement:
-            return "Premium/Perk/Chat"
+            return "Item List/Icons/Chat"
         case .profileBadge:
-            return "Premium/Perk/Badge"
+            return "Item List/Icons/Premium"
         case .animatedUserpics:
-            return "Premium/Perk/Avatar"
+            return "Item List/Icons/Play"
         case .appIcons:
-            return "Premium/Perk/AppIcon"
+            return "Item List/Icons/Icons"
         case .animatedEmoji:
-            return "Premium/Perk/Emoji"
+            return "Item List/Icons/Emoji"
         case .emojiStatus:
-            return "Premium/Perk/Status"
+            return "Item List/Icons/Hand"
         case .translation:
-            return "Premium/Perk/Translation"
+            return "Item List/Icons/Translation"
         case .stories:
-            return "Premium/Perk/Stories"
+            return "Item List/Icons/Stories"
         case .colors:
-            return "Premium/Perk/Colors"
+            return "Item List/Icons/Brush"
         case .wallpapers:
-            return "Premium/Perk/Wallpapers"
+            return "Item List/Icons/Wallpaper"
         case .messageTags:
-            return "Premium/Perk/MessageTags"
+            return "Item List/Icons/Tag"
         case .lastSeen:
-            return "Premium/Perk/LastSeen"
+            return "Item List/Icons/LastSeen"
         case .messagePrivacy:
-            return "Premium/Perk/MessagePrivacy"
+            return "Item List/Icons/LockBubble"
         case .folderTags:
             return "Premium/Perk/MessageTags"
         case .business:
             return "Premium/Perk/Business"
         case .messageEffects:
-            return "Premium/Perk/MessageEffects"
+            return "Item List/Icons/MessageEffect"
         case .todo:
-            return "Premium/Perk/Todo"
+            return "Item List/Icons/Checkbox"
+        case .copyProtection:
+            return "Item List/Icons/NoForward"
+        case .aiTools:
+            return "Item List/Icons/AITools"
         case .businessLocation:
-            return "Premium/BusinessPerk/Location"
+            return "Item List/Icons/Location"
         case .businessHours:
-            return "Premium/BusinessPerk/Hours"
+            return "Item List/Icons/Clock"
         case .businessQuickReplies:
-            return "Premium/BusinessPerk/Replies"
+            return "Item List/Icons/Share"
         case .businessGreetingMessage:
-            return "Premium/BusinessPerk/Greetings"
+            return "Item List/Icons/Hand"
         case .businessAwayMessage:
-            return "Premium/BusinessPerk/Away"
+            return "Item List/Icons/Away"
         case .businessChatBots:
-            return "Premium/BusinessPerk/Chatbots"
+            return "Item List/Icons/Chatbot"
         case .businessIntro:
-            return "Premium/BusinessPerk/Intro"
+            return "Item List/Icons/Intro"
         case .businessLinks:
-            return "Premium/BusinessPerk/Links"
+            return "Item List/Icons/BusinessLink"
         }
     }
 }
@@ -844,11 +889,13 @@ struct PremiumIntroConfiguration {
     static var defaultValue: PremiumIntroConfiguration {
         return PremiumIntroConfiguration(perks: [
             .stories,
+            .aiTools,
             .moreUpload,
             .doubleLimits,
             .lastSeen,
             .voiceToText,
             .fasterDownload,
+            .copyProtection,
             .translation,
             .todo,
             .animatedEmoji,
@@ -905,6 +952,12 @@ struct PremiumIntroConfiguration {
             if perks.count < 4 {
                 perks = PremiumIntroConfiguration.defaultValue.perks
             }
+            
+            #if DEBUG
+            if !perks.contains(.aiTools) {
+                perks.insert(.aiTools, at: 1)
+            }
+            #endif
                         
             var businessPerks: [PremiumPerk] = []
             if let values = data["business_promo_order"] as? [String] {
@@ -989,24 +1042,18 @@ private struct PremiumProduct: Equatable {
 
 final class PerkIconComponent: CombinedComponent {
     let backgroundColor: UIColor
-    let foregroundColor: UIColor
     let iconName: String
     
     init(
         backgroundColor: UIColor,
-        foregroundColor: UIColor,
         iconName: String
     ) {
         self.backgroundColor = backgroundColor
-        self.foregroundColor = foregroundColor
         self.iconName = iconName
     }
     
     static func ==(lhs: PerkIconComponent, rhs: PerkIconComponent) -> Bool {
         if lhs.backgroundColor != rhs.backgroundColor {
-            return false
-        }
-        if lhs.foregroundColor != rhs.foregroundColor {
             return false
         }
         if lhs.iconName != rhs.iconName {
@@ -1016,38 +1063,19 @@ final class PerkIconComponent: CombinedComponent {
     }
     
     static var body: Body {
-        let background = Child(RoundedRectangle.self)
-        let icon = Child(BundleIconComponent.self)
-
+        let image = Child(Image.self)
         return { context in
             let component = context.component
-        
             let iconSize = CGSize(width: 30.0, height: 30.0)
-            
-            let background = background.update(
-                component: RoundedRectangle(
-                    color: component.backgroundColor,
-                    cornerRadius: 7.0
+            let image = image.update(
+                component: Image(image:
+                    renderSettingsIcon(name: component.iconName, backgroundColors: [component.backgroundColor])
                 ),
                 availableSize: iconSize,
                 transition: context.transition
             )
-            
-            let icon = icon.update(
-                component: BundleIconComponent(
-                    name: component.iconName,
-                    tintColor: .white
-                ),
-                availableSize: iconSize,
-                transition: context.transition
-            )
-            
-            let iconPosition = CGPoint(x: background.size.width / 2.0, y: background.size.height / 2.0)
-            context.add(background
-                .position(iconPosition)
-            )
-            context.add(icon
-                .position(iconPosition)
+            context.add(image
+                .position(CGPoint(x: iconSize.width / 2.0, y: iconSize.height / 2.0))
             )
             return iconSize
         }
@@ -1608,6 +1636,8 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
             
             super.init()
             
+            self.newPerks = [PremiumPerk.aiTools.identifier, PremiumPerk.copyProtection.identifier]
+            
             let premiumIntroConfiguration: Signal<PremiumIntroConfiguration, NoError>
             let accountPeer: Signal<EnginePeer?, NoError>
             switch screenContext {
@@ -1652,7 +1682,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     jsonString += "]}}"
                     
                     if let context = screenContext.context, let data = jsonString.data(using: .utf8), let json = JSON(data: data) {
-                        addAppLogEvent(postbox: context.account.postbox, type: "premium.promo_screen_show", data: json)
+                        context.engine.accountData.addAppLogEvent(type: "premium.promo_screen_show", data: json)
                     }
                 }
             })
@@ -1678,34 +1708,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                         }
                     }
                 })
-                
-                self.newPerksDisposable = combineLatest(
-                    queue: Queue.mainQueue(),
-                    ApplicationSpecificNotice.dismissedBusinessBadge(accountManager: context.sharedContext.accountManager),
-                    ApplicationSpecificNotice.dismissedBusinessLinksBadge(accountManager: context.sharedContext.accountManager),
-                    ApplicationSpecificNotice.dismissedBusinessIntroBadge(accountManager: context.sharedContext.accountManager),
-                    ApplicationSpecificNotice.dismissedBusinessChatbotsBadge(accountManager: context.sharedContext.accountManager)
-                ).startStrict(next: { [weak self] dismissedBusinessBadge, dismissedBusinessLinksBadge, dismissedBusinessIntroBadge, dismissedBusinessChatbotsBadge in
-                    guard let self else {
-                        return
-                    }
-                    var newPerks: [String] = []
-                    if !dismissedBusinessBadge {
-                        newPerks.append(PremiumPerk.business.identifier)
-                    }
-                    if !dismissedBusinessLinksBadge {
-                        newPerks.append(PremiumPerk.businessLinks.identifier)
-                    }
-                    if !dismissedBusinessIntroBadge {
-                        newPerks.append(PremiumPerk.businessIntro.identifier)
-                    }
-                    if !dismissedBusinessChatbotsBadge {
-                        newPerks.append(PremiumPerk.businessChatBots.identifier)
-                    }
-                    self.newPerks = newPerks
-                    self.updated()
-                })
-                
+                                
                 self.adsEnabledDisposable = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.AdsEnabled(id: context.account.peerId))
                 |> deliverOnMainQueue).start(next: { [weak self] adsEnabled in
                     guard let self else {
@@ -1968,6 +1971,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 UIColor(rgb: 0x676bff),
                 UIColor(rgb: 0x6172ff),
                 UIColor(rgb: 0x5b79ff),
+                UIColor(rgb: 0x5b79ff),
                 UIColor(rgb: 0x4492ff),
                 UIColor(rgb: 0x429bd5),
                 UIColor(rgb: 0x41a6a5),
@@ -2046,8 +2050,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                     subtitle = environment.strings.Premium_PricePerYear(subtitle).string
                                     accessibilitySubtitle = environment.strings.Premium_PricePerYear(accessibilitySubtitle).string
                                 }
+                                subtitle = "\(environment.strings.Gift_Options_Premium_Months(product.months)) • \(product.price)"
                             } else {
-                                subtitle = product.price
+                                //subtitle = product.price
+                                subtitle = "\(environment.strings.Gift_Options_Premium_Months(product.months)) • \(product.price)"
                             }
                         }
                         if product.isCurrent {
@@ -2099,7 +2105,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     context.add(optionsSection
                         .position(CGPoint(x: availableWidth / 2.0, y: size.height + optionsSection.size.height / 2.0))
                         .clipsToBounds(true)
-                        .cornerRadius(10.0)
+                        .cornerRadius(26.0)
                     )
                     size.height += optionsSection.size.height
                     
@@ -2160,7 +2166,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                         ], alignment: .left, spacing: 2.0)),
                         leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
                             backgroundColor: gradientColors[i],
-                            foregroundColor: .white,
                             iconName: perk.iconName
                         ))), false),
                         accessory: accountContext != nil ? .arrow : nil,
@@ -2214,9 +2219,12 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                 demoSubject = .messageEffects
                             case .todo:
                                 demoSubject = .todo
+                            case .copyProtection:
+                                demoSubject = .copyProtection
+                            case .aiTools:
+                                demoSubject = .aiTools
                             case .business:
                                 demoSubject = .business
-                                let _ = ApplicationSpecificNotice.setDismissedBusinessBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                             default:
                                 demoSubject = .doubleLimits
                             }
@@ -2254,7 +2262,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                             }
                             updateIsFocused(true)
 
-                            addAppLogEvent(postbox: accountContext.account.postbox, type: "premium.promo_screen_tap", data: ["item": perk.identifier])
+                            accountContext.engine.accountData.addAppLogEvent(type: "premium.promo_screen_tap", data: ["item": perk.identifier])
                         },
                         highlighting: accountContext != nil ? .default : .disabled
                     ))))
@@ -2264,6 +2272,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 let perksSection = perksSection.update(
                     component: ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: strings.Premium_WhatsIncluded.uppercased(),
@@ -2281,8 +2290,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 )
                 context.add(perksSection
                     .position(CGPoint(x: availableWidth / 2.0, y: size.height + perksSection.size.height / 2.0))
-                    .clipsToBounds(true)
-                    .cornerRadius(10.0)
                     .disappear(.default(alpha: true))
                 )
                 size.height += perksSection.size.height
@@ -2309,7 +2316,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     UIColor(rgb: 0x9b4fed),
                     UIColor(rgb: 0x8958ff),
                     UIColor(rgb: 0x676bff),
-                    UIColor(rgb: 0x007aff)
+                    UIColor(rgb: 0x0088ff)
                 ]
                 
                 var i = 0
@@ -2351,7 +2358,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                         ], alignment: .left, spacing: 2.0)),
                         leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
                             backgroundColor: gradientColors[min(i, gradientColors.count - 1)],
-                            foregroundColor: .white,
                             iconName: perk.iconName
                         ))), false),
                         action: { [weak state] _ in
@@ -2418,7 +2424,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                         }
                                         push(accountContext.sharedContext.makeChatbotSetupScreen(context: accountContext, initialData: initialData))
                                     })
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessChatbotsBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 case .businessIntro:
                                     let _ = (accountContext.sharedContext.makeBusinessIntroSetupScreenInitialData(context: accountContext)
                                     |> take(1)
@@ -2428,7 +2433,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                         }
                                         push(accountContext.sharedContext.makeBusinessIntroSetupScreen(context: accountContext, initialData: initialData))
                                     })
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessIntroBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 case .businessLinks:
                                     let _ = (accountContext.sharedContext.makeBusinessLinksSetupScreenInitialData(context: accountContext)
                                     |> take(1)
@@ -2438,7 +2442,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                         }
                                         push(accountContext.sharedContext.makeBusinessLinksSetupScreen(context: accountContext, initialData: initialData))
                                     })
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessLinksBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 default:
                                     fatalError()
                                 }
@@ -2457,13 +2460,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                     demoSubject = .businessAwayMessage
                                 case .businessChatBots:
                                     demoSubject = .businessChatBots
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessChatbotsBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 case .businessIntro:
                                     demoSubject = .businessIntro
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessIntroBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 case .businessLinks:
                                     demoSubject = .businessLinks
-                                    let _ = ApplicationSpecificNotice.setDismissedBusinessLinksBadge(accountManager: accountContext.sharedContext.accountManager).startStandalone()
                                 default:
                                     fatalError()
                                 }
@@ -2507,6 +2507,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 let businessSection = businessSection.update(
                     component: ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: nil,
                         footer: nil,
                         items: perksItems
@@ -2517,8 +2518,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 )
                 context.add(businessSection
                     .position(CGPoint(x: availableWidth / 2.0, y: size.height + businessSection.size.height / 2.0))
-                    .clipsToBounds(true)
-                    .cornerRadius(10.0)
                 )
                 size.height += businessSection.size.height
                 size.height += 23.0
@@ -2534,6 +2533,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 if let accountContext = context.component.screenContext.context {
                     perksItems.append(AnyComponentWithIdentity(id: perksItems.count, component: AnyComponent(ListActionItemComponent(
                         theme: environment.theme,
+                        style: .glass,
                         title: AnyComponent(VStack([
                             AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                                 text: .plain(NSAttributedString(
@@ -2555,8 +2555,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                         ], alignment: .left, spacing: 2.0)),
                         leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
                             backgroundColor: UIColor(rgb: 0x676bff),
-                            foregroundColor: .white,
-                            iconName: "Premium/BusinessPerk/Status"
+                            iconName: "Item List/Icons/Case"
                         ))), false),
                         icon: ListActionItemComponent.Icon(component: AnyComponentWithIdentity(id: 0, component: AnyComponent(EmojiActionIconComponent(
                             context: accountContext,
@@ -2576,6 +2575,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 
                 perksItems.append(AnyComponentWithIdentity(id: perksItems.count, component: AnyComponent(ListActionItemComponent(
                     theme: environment.theme,
+                    style: .glass,
                     title: AnyComponent(VStack([
                         AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
@@ -2597,8 +2597,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     ], alignment: .left, spacing: 2.0)),
                     leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
                         backgroundColor: UIColor(rgb: 0x4492ff),
-                        foregroundColor: .white,
-                        iconName: "Premium/BusinessPerk/Tag"
+                        iconName: "Item List/Icons/Tag"
                     ))), false),
                     action: { _ in
                         guard let accountContext else {
@@ -2610,6 +2609,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 
                 perksItems.append(AnyComponentWithIdentity(id: perksItems.count, component: AnyComponent(ListActionItemComponent(
                     theme: environment.theme,
+                    style: .glass,
                     title: AnyComponent(VStack([
                         AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
@@ -2631,8 +2631,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     ], alignment: .left, spacing: 2.0)),
                     leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
                         backgroundColor: UIColor(rgb: 0x41a6a5),
-                        foregroundColor: .white,
-                        iconName: "Premium/Perk/Stories"
+                        iconName: "Item List/Icons/Stories"
                     ))), false),
                     action: {  _ in
                         guard let accountContext else {
@@ -2645,6 +2644,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 let moreBusinessSection = moreBusinessSection.update(
                     component: ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: strings.Business_MoreFeaturesTitle.uppercased(),
@@ -2669,8 +2669,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 )
                 context.add(moreBusinessSection
                     .position(CGPoint(x: availableWidth / 2.0, y: size.height + moreBusinessSection.size.height / 2.0))
-                    .clipsToBounds(true)
-                    .cornerRadius(10.0)
                 )
                 size.height += moreBusinessSection.size.height
                 size.height += 23.0
@@ -2692,6 +2690,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 var adsSettingsItems: [AnyComponentWithIdentity<Empty>] = []
                 adsSettingsItems.append(AnyComponentWithIdentity(id: 0, component: AnyComponent(ListActionItemComponent(
                     theme: environment.theme,
+                    style: .glass,
                     title: AnyComponent(VStack([
                         AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
@@ -2709,7 +2708,8 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                         let _ = accountContext.engine.accountData.updateAdMessagesEnabled(enabled: value).startStandalone()
                         state?.updated(transition: .immediate)
                     })),
-                    action: nil
+                    action: nil,
+                    tag: doNotHideAdsTag
                 ))))
                 
                 let adsInfoString = NSMutableAttributedString(attributedString: parseMarkdownIntoAttributedString(environment.strings.Business_AdsInfo, attributes: termsMarkdownAttributes, textAlignment: .natural
@@ -2729,6 +2729,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 let adsSettingsSection = adsSettingsSection.update(
                     component: ListSectionComponent(
                         theme: environment.theme,
+                        style: .glass,
                         header: AnyComponent(MultilineTextComponent(
                             text: .plain(NSAttributedString(
                                 string: strings.Business_AdsTitle.uppercased(),
@@ -2761,8 +2762,6 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 )
                 context.add(adsSettingsSection
                     .position(CGPoint(x: availableWidth / 2.0, y: size.height + adsSettingsSection.size.height / 2.0))
-                    .clipsToBounds(true)
-                    .cornerRadius(10.0)
                 )
                 size.height += adsSettingsSection.size.height
                 size.height += 23.0
@@ -2808,7 +2807,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 } else {
                     layoutPerks()
                 
-                    let textPadding: CGFloat = 13.0
+                    let textPadding: CGFloat = 17.0
                     
                     let infoTitle = infoTitle.update(
                         component: MultilineTextComponent(
@@ -2847,7 +2846,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     let infoBackground = infoBackground.update(
                         component: RoundedRectangle(
                             color: environment.theme.list.itemBlocksBackgroundColor,
-                            cornerRadius: 10.0
+                            cornerRadius: 26.0
                         ),
                         environment: {},
                         availableSize: CGSize(width: availableWidth - sideInsets, height: infoText.size.height + textPadding * 2.0),
@@ -2959,6 +2958,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
 private final class PremiumIntroScreenComponent: CombinedComponent {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
     
+    let overNavigationContainer: UIView
     let screenContext: PremiumIntroScreen.ScreenContext
     let mode: PremiumIntroScreen.Mode
     let source: PremiumSource
@@ -2971,7 +2971,8 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
     let copyLink: (String) -> Void
     let shareLink: (String) -> Void
     
-    init(screenContext: PremiumIntroScreen.ScreenContext, mode: PremiumIntroScreen.Mode, source: PremiumSource, forceDark: Bool, forceHasPremium: Bool, updateInProgress: @escaping (Bool) -> Void, present: @escaping (ViewController) -> Void, push: @escaping (ViewController) -> Void, completion: @escaping () -> Void, copyLink: @escaping (String) -> Void, shareLink: @escaping (String) -> Void) {
+    init(overNavigationContainer: UIView, screenContext: PremiumIntroScreen.ScreenContext, mode: PremiumIntroScreen.Mode, source: PremiumSource, forceDark: Bool, forceHasPremium: Bool, updateInProgress: @escaping (Bool) -> Void, present: @escaping (ViewController) -> Void, push: @escaping (ViewController) -> Void, completion: @escaping () -> Void, copyLink: @escaping (String) -> Void, shareLink: @escaping (String) -> Void) {
+        self.overNavigationContainer = overNavigationContainer
         self.screenContext = screenContext
         self.mode = mode
         self.source = source
@@ -3270,7 +3271,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
             }
                         
             if let context = self.screenContext.context {
-                addAppLogEvent(postbox: context.account.postbox, type: "premium.promo_screen_accept")
+                context.engine.accountData.addAppLogEvent(type: "premium.promo_screen_accept")
             }
             
             self.inProgress = true
@@ -3324,7 +3325,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                                         self.updated(transition: .immediate)
                                         
                                         if let context = self.screenContext.context {
-                                            addAppLogEvent(postbox: context.account.postbox, type: "premium.promo_screen_fail")
+                                            context.engine.accountData.addAppLogEvent(type: "premium.promo_screen_fail")
                                         }
                                         
                                         let errorText = presentationData.strings.Premium_Purchase_ErrorUnknown
@@ -3376,7 +3377,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                             
                             if let errorText = errorText {
                                 if let context = self.screenContext.context {
-                                    addAppLogEvent(postbox: context.account.postbox, type: "premium.promo_screen_fail")
+                                    context.engine.accountData.addAppLogEvent(type: "premium.promo_screen_fail")
                                 }
                                 
                                 let alertController = textAlertController(sharedContext: self.screenContext.sharedContext, title: nil, text: errorText, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})])
@@ -3421,13 +3422,10 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
         let star = Child(PremiumStarComponent.self)
         let emoji = Child(EmojiHeaderComponent.self)
         let coin = Child(PremiumCoinComponent.self)
-        let topPanel = Child(BlurredBackgroundComponent.self)
-        let topSeparator = Child(Rectangle.self)
         let title = Child(MultilineTextComponent.self)
         let secondaryTitle = Child(MultilineTextWithEntitiesComponent.self)
-        let bottomPanel = Child(BlurredBackgroundComponent.self)
-        let bottomSeparator = Child(Rectangle.self)
-        let button = Child(SolidRoundedButtonComponent.self)
+        let bottomEdgeEffect = Child(EdgeEffectComponent.self)
+        let button = Child(ButtonComponent.self)
         
         var updatedInstalled: Bool?
         
@@ -3510,22 +3508,6 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                     transition: context.transition
                 )
             }
-            
-            let topPanel = topPanel.update(
-                component: BlurredBackgroundComponent(
-                    color: environment.theme.rootController.navigationBar.blurredBackgroundColor
-                ),
-                availableSize: CGSize(width: context.availableSize.width, height: environment.navigationHeight),
-                transition: context.transition
-            )
-            
-            let topSeparator = topSeparator.update(
-                component: Rectangle(
-                    color: environment.theme.rootController.navigationBar.separatorColor
-                ),
-                availableSize: CGSize(width: context.availableSize.width, height: UIScreenPixel),
-                transition: context.transition
-            )
             
             let titleString: String
             if case .premiumGift = context.component.source {
@@ -3672,8 +3654,16 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                                     
                                     let controller = context.sharedContext.makeStickerPackScreen(context: context, updatedPresentationData: nil, mainStickerPack: packReference, stickerPacks: [packReference], loadedStickerPacks: loadedPack.flatMap { [$0] } ?? [], actionTitle: nil, isEditing: false, expandIfNeeded: false, parentNavigationController: navigationController, sendSticker: { _, _, _ in
                                         return false
-                                    }, actionPerformed: { added in
-                                        updatedInstalled = added
+                                    }, actionPerformed: { actions in
+                                        guard let action = actions.first?.action else {
+                                            return
+                                        }
+                                        switch action {
+                                        case .add:
+                                            updatedInstalled = true
+                                        case .remove:
+                                            updatedInstalled = false
+                                        }
                                     })
                                     presentController(controller)
                                     break
@@ -3686,9 +3676,10 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                 transition: context.transition
             )
             
+            let buttonInsets = ContainerViewLayout.concentricInsets(bottomInset: environment.safeInsets.bottom, innerDiameter: 52.0, sideInset: 30.0)
             let bottomPanelPadding: CGFloat = 12.0
             let bottomInset: CGFloat = environment.safeInsets.bottom > 0.0 ? environment.safeInsets.bottom + 5.0 : bottomPanelPadding
-            let bottomPanelHeight: CGFloat = state.isPremium == true && !state.canUpgrade ? bottomInset : bottomPanelPadding + 50.0 + bottomInset
+            let bottomPanelHeight: CGFloat = state.isPremium == true && !state.canUpgrade ? bottomInset : bottomPanelPadding + 52.0 + bottomInset
                        
             let scrollContent = scrollContent.update(
                 component: ScrollComponent<EnvironmentType>(
@@ -3749,14 +3740,12 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height / 2.0))
             )
                         
-            let topPanelAlpha: CGFloat
             let titleOffset: CGFloat
             let titleScale: CGFloat
             let titleOffsetDelta = (topInset + 160.0) - (environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0)
             let titleAlpha: CGFloat
             
             if let topContentOffset = state.topContentOffset {
-                topPanelAlpha = min(20.0, max(0.0, topContentOffset - 95.0)) / 20.0
                 let topContentOffset = topContentOffset + max(0.0, min(1.0, topContentOffset / titleOffsetDelta)) * 10.0
                 titleOffset = topContentOffset
                 let fraction = max(0.0, min(1.0, titleOffset / titleOffsetDelta))
@@ -3768,36 +3757,29 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                     titleAlpha = 1.0
                 }
             } else {
-                topPanelAlpha = 0.0
                 titleScale = 1.0
                 titleOffset = 0.0
                 titleAlpha = state.otherPeerName != nil ? 0.0 : 1.0
             }
             
-            context.add(header
+            context.addWithExternalContainer(header
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: topInset + header.size.height / 2.0 - 30.0 - titleOffset * titleScale))
-                .scale(titleScale)
+                .scale(titleScale),
+                container: context.component.overNavigationContainer
             )
             
-            context.add(topPanel
-                .position(CGPoint(x: context.availableSize.width / 2.0, y: topPanel.size.height / 2.0))
-                .opacity(topPanelAlpha)
-            )
-            context.add(topSeparator
-                .position(CGPoint(x: context.availableSize.width / 2.0, y: topPanel.size.height))
-                .opacity(topPanelAlpha)
-            )
-            
-            context.add(title
+            context.addWithExternalContainer(title
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: max(topInset + 160.0 - titleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0)))
                 .scale(titleScale)
-                .opacity(titleAlpha)
+                .opacity(titleAlpha),
+                container: context.component.overNavigationContainer
             )
             
-            context.add(secondaryTitle
+            context.addWithExternalContainer(secondaryTitle
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: max(topInset + 160.0 - titleOffset, environment.statusBarHeight + (environment.navigationHeight - environment.statusBarHeight) / 2.0)))
                 .scale(titleScale)
-                .opacity(max(0.0, 1.0 - titleAlpha * 1.8))
+                .opacity(max(0.0, 1.0 - titleAlpha * 1.8)),
+                container: context.component.overNavigationContainer
             )
             
             var isUnusedGift = false
@@ -3821,12 +3803,20 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
             if !buttonIsHidden {
                 var buttonTitle: String = "" // MARK: Swiftgram
                 var buttonSubtitle: String?
-                if case let .auth(price) = context.component.source {
+                if case let .auth(price, days) = context.component.source {
                     buttonTitle = environment.strings.Premium_Week_SignUp(price).string
-                    buttonSubtitle = environment.strings.Premium_Week_SignUpInfo
+                    if days == 7 {
+                        buttonSubtitle = environment.strings.Premium_Week_SignUpInfo
+                    } else if days > 0 {
+                        let daysString = environment.strings.Premium_SignUp_SignUpNewInfo_Days(days)
+                        buttonSubtitle = environment.strings.Premium_SignUp_SignUpNewInfo(daysString).string
+                    } else {
+                        buttonSubtitle = environment.strings.Premium_SignUp_SignUpNewInfoNone
+                    }
                 } else if isUnusedGift {
                     buttonTitle = environment.strings.Premium_Gift_ApplyLink
                 } else if state.isPremium == true && state.canUpgrade {
+                    // MARK: Swiftgram
                     buttonTitle = i18n("Common.OpenTelegram", environment.strings.baseLanguageCode)
                 } else {
                     if state.isAnnual {
@@ -3841,25 +3831,51 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                 }
                 
                 let controller = environment.controller
-                let sideInset: CGFloat = 16.0
+                let buttonGradientColors = [
+                    UIColor(rgb: 0x0077ff),
+                    UIColor(rgb: 0x6b93ff),
+                    UIColor(rgb: 0x8878ff),
+                    UIColor(rgb: 0xe46ace)
+                ]
+                let buttonContent: AnyComponent<Empty>
+                if let buttonSubtitle {
+                    buttonContent = AnyComponent(VStack([
+                        AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(Text(
+                            text: buttonTitle,
+                            font: Font.semibold(17.0),
+                            color: .white
+                        ))),
+                        AnyComponentWithIdentity(id: AnyHashable(1), component: AnyComponent(Text(
+                            text: buttonSubtitle,
+                            font: Font.medium(11.0),
+                            color: UIColor.white.withAlphaComponent(0.7)
+                        )))
+                    ], spacing: 1.0))
+                } else {
+                    buttonContent = AnyComponent(ButtonTextContentComponent(
+                        text: buttonTitle,
+                        badge: 0,
+                        textColor: .white,
+                        badgeBackground: .white,
+                        badgeForeground: buttonGradientColors[0]
+                    ))
+                }
                 let button = button.update(
-                    component: SolidRoundedButtonComponent(
-                        title: buttonTitle,
-                        subtitle: buttonSubtitle,
-                        theme: SolidRoundedButtonComponent.Theme(
-                            backgroundColor: UIColor(rgb: 0x8878ff),
-                            backgroundColors: [
-                                UIColor(rgb: 0x0077ff),
-                                UIColor(rgb: 0x6b93ff),
-                                UIColor(rgb: 0x8878ff),
-                                UIColor(rgb: 0xe46ace)
-                            ],
-                            foregroundColor: .white
+                    component: ButtonComponent(
+                        background: ButtonComponent.Background(
+                            style: .glass,
+                            color: UIColor(rgb: 0x8878ff),
+                            foreground: .white,
+                            pressedColor: UIColor(rgb: 0x8878ff).withMultipliedAlpha(0.8),
+                            cornerRadius: 26.0,
+                            isShimmering: true,
+                            gradient: ButtonComponent.Background.Gradient(colors: buttonGradientColors)
                         ),
-                        height: 50.0,
-                        cornerRadius: 11.0,
-                        gloss: true,
-                        isLoading: state.inProgress,
+                        content: AnyComponentWithIdentity(
+                            id: AnyHashable("\(buttonTitle)-\(buttonSubtitle ?? "")"),
+                            component: buttonContent
+                        ),
+                        displaysProgress: state.inProgress,
                         action: {
                             if let controller = controller() as? PremiumIntroScreen, let customProceed = controller.customProceed {
                                 controller.dismiss()
@@ -3869,66 +3885,42 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                             }
                         }
                     ),
-                    availableSize: CGSize(width: context.availableSize.width - sideInset * 2.0 - environment.safeInsets.left - environment.safeInsets.right, height: 50.0),
+                    availableSize: CGSize(width: context.availableSize.width - buttonInsets.left - buttonInsets.right - environment.safeInsets.left - environment.safeInsets.right, height: 52.0),
                     transition: context.transition)
                                
-                let bottomPanel = bottomPanel.update(
-                    component: BlurredBackgroundComponent(
-                        color: environment.theme.rootController.tabBar.backgroundColor
+                let bottomEdgeEffectHeight = 13.0 + buttonInsets.bottom + button.size.height
+                let bottomEdgeEffect = bottomEdgeEffect.update(
+                    component: EdgeEffectComponent(
+                        color: environment.theme.list.blocksBackgroundColor,
+                        blur: true,
+                        alpha: 1.0,
+                        size: CGSize(width: context.availableSize.width, height: bottomEdgeEffectHeight),
+                        edge: .bottom,
+                        edgeSize: bottomEdgeEffectHeight
                     ),
-                    availableSize: CGSize(width: context.availableSize.width, height: bottomPanelPadding + button.size.height + bottomInset),
+                    availableSize: CGSize(width: context.availableSize.width, height: bottomEdgeEffectHeight),
                     transition: context.transition
                 )
-                
-                let bottomSeparator = bottomSeparator.update(
-                    component: Rectangle(
-                        color: environment.theme.rootController.tabBar.separatorColor
-                    ),
-                    availableSize: CGSize(width: context.availableSize.width, height: UIScreenPixel),
-                    transition: context.transition
-                )
-                
-                let bottomPanelAlpha: CGFloat
-                if let bottomContentOffset = state.bottomContentOffset {
-                    bottomPanelAlpha = min(16.0, bottomContentOffset) / 16.0
-                } else {
-                    bottomPanelAlpha = 1.0
-                }
-                
-                context.add(bottomPanel
-                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - bottomPanel.size.height / 2.0))
-                    .opacity(bottomPanelAlpha)
+                context.add(bottomEdgeEffect
+                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - bottomEdgeEffect.size.height / 2.0))
                     .disappear(ComponentTransition.Disappear { view, transition, completion in
                         if case .none = transition.animation {
                             completion()
                             return
                         }
-                        view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: bottomPanel.size.height), duration: 0.2, removeOnCompletion: false, additive: true, completion: { _ in
-                            completion()
-                        })
-                    })
-                )
-                context.add(bottomSeparator
-                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - bottomPanel.size.height))
-                    .opacity(bottomPanelAlpha)
-                    .disappear(ComponentTransition.Disappear { view, transition, completion in
-                        if case .none = transition.animation {
-                            completion()
-                            return
-                        }
-                        view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: bottomPanel.size.height), duration: 0.2, removeOnCompletion: false, additive: true, completion: { _ in
+                        view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: bottomEdgeEffect.size.height), duration: 0.2, removeOnCompletion: false, additive: true, completion: { _ in
                             completion()
                         })
                     })
                 )
                 context.add(button
-                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - bottomPanel.size.height + bottomPanelPadding + button.size.height / 2.0))
+                    .position(CGPoint(x: context.availableSize.width / 2.0, y: context.availableSize.height - buttonInsets.bottom - button.size.height / 2.0))
                     .disappear(ComponentTransition.Disappear { view, transition, completion in
                         if case .none = transition.animation {
                             completion()
                             return
                         }
-                        view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: bottomPanel.size.height), duration: 0.2, removeOnCompletion: false, additive: true, completion: { _ in
+                        view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: button.size.height + buttonInsets.bottom), duration: 0.2, removeOnCompletion: false, additive: true, completion: { _ in
                             completion()
                         })
                     })
@@ -4006,6 +3998,7 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
     }
     private let screenContext: ScreenContext
     fileprivate let mode: Mode
+    private let focusOnItemTag: PremiumIntroEntryTag?
     
     private var didSetReady = false
     private let _ready = Promise<Bool>()
@@ -4018,13 +4011,16 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
     public weak var containerView: UIView?
     public var animationColor: UIColor?
     
-    public convenience init(context: AccountContext, mode: Mode = .premium, source: PremiumSource, modal: Bool = true, forceDark: Bool = false, forceHasPremium: Bool = false) {
-        self.init(screenContext: .accountContext(context), mode: mode, source: source, modal: modal, forceDark: forceDark, forceHasPremium: forceHasPremium)
+    private let overNavigationContainer: UIView
+    
+    public convenience init(context: AccountContext, mode: Mode = .premium, source: PremiumSource, modal: Bool = true, forceDark: Bool = false, forceHasPremium: Bool = false, focusOnItemTag: PremiumIntroEntryTag? = nil) {
+        self.init(screenContext: .accountContext(context), mode: mode, source: source, modal: modal, forceDark: forceDark, forceHasPremium: forceHasPremium, focusOnItemTag: focusOnItemTag)
     }
     
-    public init(screenContext: ScreenContext, mode: Mode = .premium, source: PremiumSource, modal: Bool = true, forceDark: Bool = false, forceHasPremium: Bool = false) {
+    public init(screenContext: ScreenContext, mode: Mode = .premium, source: PremiumSource, modal: Bool = true, forceDark: Bool = false, forceHasPremium: Bool = false, focusOnItemTag: PremiumIntroEntryTag? = nil) {
         self.screenContext = screenContext
         self.mode = mode
+        self.focusOnItemTag = focusOnItemTag
         
         let presentationData = screenContext.presentationData
         
@@ -4034,7 +4030,16 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
         var completionImpl: (() -> Void)?
         var copyLinkImpl: ((String) -> Void)?
         var shareLinkImpl: ((String) -> Void)?
+        
+        self.overNavigationContainer = SparseContainerView()
+        
+        var baseNavigationColors: BaseNavigationColors = .plain
+        if case .emojiStatus = source {
+            baseNavigationColors = .blocks
+        }
+        
         super.init(component: PremiumIntroScreenComponent(
+            overNavigationContainer: self.overNavigationContainer,
             screenContext: screenContext,
             mode: mode,
             source: source,
@@ -4058,11 +4063,11 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
             shareLink: { link in
                 shareLinkImpl?(link)
             }
-        ), navigationBarAppearance: .transparent, presentationMode: modal ? .modal : .default, theme: forceDark ? .dark : .default, updatedPresentationData: screenContext.updatedPresentationData)
+        ), navigationBarAppearance: .default, presentationMode: modal ? .modal : .default, theme: forceDark ? .dark : .default, updatedPresentationData: screenContext.updatedPresentationData, baseNavigationColors: baseNavigationColors)
+        
+        self._hasGlassStyle = true
                 
         if modal {
-            let cancelItem = UIBarButtonItem(title: presentationData.strings.Common_Close, style: .plain, target: self, action: #selector(self.cancelPressed))
-            self.navigationItem.setLeftBarButton(cancelItem, animated: false)
             self.navigationPresentation = .modal
         } else {
             self.navigationPresentation = .modalInLargeLayout
@@ -4136,10 +4141,32 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
             context.account.viewTracker.keepQuickRepliesApproximatelyUpdated()
             context.account.viewTracker.keepBusinessLinksApproximatelyUpdated()
         }
+        
+        if let navigationBar = self.navigationBar {
+            navigationBar.customOverBackgroundContentView.addSubview(self.overNavigationContainer)
+        }
     }
     
     required public init(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    override public func viewDidLoad() {
+        super.viewDidLoad()
+
+        if let focusOnItemTag = self.focusOnItemTag {
+            Queue.mainQueue().after(0.1, {
+                switch focusOnItemTag {
+                case .doNotHideAds:
+                    if let view = self.node.hostView.findTaggedView(tag: doNotHideAdsTag) as? ListActionItemComponent.View {
+                        if let scrollView = findParentScrollView(view: view) {
+                            view.displayHighlight()
+                            scrollView.setContentOffset(CGPoint(x: 0.0, y: scrollView.contentSize.height - scrollView.bounds.height), animated: true)
+                        }
+                    }
+                }
+            })
+        }
     }
     
     public override func viewWillDisappear(_ animated: Bool) {
@@ -4174,10 +4201,10 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
         super.containerLayoutUpdated(layout, transition: transition)
         
         if !self.didSetReady {
-            if let view = self.node.hostView.findTaggedView(tag: PremiumCoinComponent.View.Tag()) as? PremiumCoinComponent.View {
+            if let view = findTaggedComponentViewImpl(view: self.view, tag: PremiumCoinComponent.View.Tag()) as? PremiumCoinComponent.View {
                 self.didSetReady = true
                 self._ready.set(view.ready)
-            } else if let view = self.node.hostView.findTaggedView(tag: PremiumStarComponent.View.Tag()) as? PremiumStarComponent.View {
+            } else if let view = findTaggedComponentViewImpl(view: self.view, tag: PremiumStarComponent.View.Tag()) as? PremiumStarComponent.View {
                 self.didSetReady = true
                 self._ready.set(view.ready)
                 
@@ -4190,7 +4217,7 @@ public final class PremiumIntroScreen: ViewControllerComponentContainer {
                     self.containerView = nil
                     self.animationColor = nil
                 }
-            } else if let view = self.node.hostView.findTaggedView(tag: EmojiHeaderComponent.View.Tag()) as? EmojiHeaderComponent.View {
+            } else if let view = findTaggedComponentViewImpl(view: self.view, tag: EmojiHeaderComponent.View.Tag()) as? EmojiHeaderComponent.View {
                 self.didSetReady = true
                 self._ready.set(view.ready)
                 

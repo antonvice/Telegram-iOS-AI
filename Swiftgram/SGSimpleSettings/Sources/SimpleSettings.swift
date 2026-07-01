@@ -34,6 +34,19 @@ public class SGSimpleSettings {
         } else {
             SGLogger.shared.log("SGSimpleSettings", "Unable to migrate showRepostToStory. Shared UserDefaults suite is not available for '\(APP_GROUP_IDENTIFIER)'.")
         }
+
+        let chatListLinesMigrationKey = "migrated_\(Keys.chatListLines.rawValue)"
+        if !UserDefaults.standard.bool(forKey: chatListLinesMigrationKey) {
+            let legacyCompactMessagePreviewKey = "compactMessagePreview"
+            if UserDefaults.standard.object(forKey: legacyCompactMessagePreviewKey) != nil {
+                if UserDefaults.standard.bool(forKey: legacyCompactMessagePreviewKey) {
+                    self.chatListLines = ChatListLines.one.rawValue
+                }
+                UserDefaults.standard.removeObject(forKey: legacyCompactMessagePreviewKey)
+                SGLogger.shared.log("SGSimpleSettings", "Migrated compactMessagePreview -> chatListLines. \(self.chatListLines)")
+            }
+            UserDefaults.standard.set(true, forKey: chatListLinesMigrationKey)
+        }
     }
     
     private func preCacheValues() {
@@ -41,10 +54,12 @@ public class SGSimpleSettings {
 
         let tasks = [
 //            { let _ = self.allChatsFolderPositionOverride },
+            { let _ = self.tabBarSearchEnabled },
             { let _ = self.allChatsHidden },
             { let _ = self.hideTabBar },
             { let _ = self.bottomTabStyle },
             { let _ = self.compactChatList },
+            { let _ = self.chatListLines },
             { let _ = self.compactFolderNames },
             { let _ = self.disableSwipeToRecordStory },
             { let _ = self.rememberLastFolder },
@@ -126,6 +141,7 @@ public class SGSimpleSettings {
         case showRegDate
         case regDateCache
         case compactChatList
+        case chatListLines
         case compactFolderNames
         case allChatsTitleLengthOverride
 //        case allChatsFolderPositionOverride
@@ -152,6 +168,14 @@ public class SGSimpleSettings {
         case transcriptionBackend
         case translationBackend
         case customAppBadge
+        case canUseNY
+        case nyStyle
+        case wideTabBar
+        case tabBarSearchEnabled
+        case hideStories
+        case warnOnStoriesOpen
+        case showProfileId
+        case sendWithReturnKey
     }
     
     public enum DownloadSpeedBoostValues: String, CaseIterable {
@@ -175,6 +199,14 @@ public class SGSimpleSettings {
         case none
         case last
         case hidden
+    }
+
+    public enum ChatListLines: String, CaseIterable {
+        case three = "3"
+        case two = "2"
+        case one = "1"
+
+        public static let defaultValue: ChatListLines = .three
     }
     
     public enum MessageDoubleTapAction: String, CaseIterable {
@@ -211,6 +243,12 @@ public class SGSimpleSettings {
         case `default`
         case silenced
         case disabled
+    }
+
+    public enum NYStyle: String, CaseIterable {
+        case `default`
+        case snow
+        case lightning
     }
     
     public static let defaultValues: [String: Any] = [
@@ -261,6 +299,7 @@ public class SGSimpleSettings {
         Keys.showRegDate.rawValue: true,
         Keys.regDateCache.rawValue: [:],
         Keys.compactChatList.rawValue: false,
+        Keys.chatListLines.rawValue: ChatListLines.defaultValue.rawValue,
         Keys.compactFolderNames.rawValue: false,
         Keys.allChatsTitleLengthOverride.rawValue: AllChatsTitleLengthOverride.none.rawValue,
 //        Keys.allChatsFolderPositionOverride.rawValue: AllChatsFolderPositionOverride.none.rawValue
@@ -282,6 +321,14 @@ public class SGSimpleSettings {
         Keys.transcriptionBackend.rawValue: TranscriptionBackend.default.rawValue,
         Keys.translationBackend.rawValue: TranslationBackend.default.rawValue,
         Keys.customAppBadge.rawValue: "",
+        Keys.canUseNY.rawValue: false,
+        Keys.nyStyle.rawValue: NYStyle.default.rawValue,
+        Keys.wideTabBar.rawValue: false,
+        Keys.tabBarSearchEnabled.rawValue: true,
+        Keys.hideStories.rawValue: false,
+        Keys.warnOnStoriesOpen.rawValue: false,
+        Keys.showProfileId.rawValue: true,
+        Keys.sendWithReturnKey.rawValue: false
     ]
     
     public static let groupDefaultValues: [String: Any] = [
@@ -313,8 +360,14 @@ public class SGSimpleSettings {
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
     public var rememberLastFolder: Bool
     
-    @UserDefault(key: Keys.bottomTabStyle.rawValue)
-    public var bottomTabStyle: String
+    // Disabled while Telegram is migrating to Glass
+    // @UserDefault(key: Keys.bottomTabStyle.rawValue)
+    public var bottomTabStyle: String {
+        set {}
+        get {
+            return BottomTabStyleValues.ios.rawValue
+        }
+    }
     
     public var lastAccountFolders = UserDefaultsBackedDictionary<String, Int32>(userDefaultsKey: Keys.lastAccountFolders.rawValue, threadSafe: false)
     
@@ -326,6 +379,12 @@ public class SGSimpleSettings {
     
     @UserDefault(key: Keys.outgoingPhotoQuality.rawValue)
     public var outgoingPhotoQuality: Int32
+
+    @UserDefault(key: Keys.hideStories.rawValue)
+    public var hideStories: Bool
+
+    @UserDefault(key: Keys.warnOnStoriesOpen.rawValue)
+    public var warnOnStoriesOpen: Bool
     
     @UserDefault(key: Keys.storyStealthMode.rawValue)
     public var storyStealthMode: Bool
@@ -419,6 +478,9 @@ public class SGSimpleSettings {
     
     @UserDefault(key: Keys.hideTabBar.rawValue)
     public var hideTabBar: Bool
+
+    @UserDefault(key: Keys.showProfileId.rawValue)
+    public var showProfileId: Bool
     
     @UserDefault(key: Keys.showDC.rawValue)
     public var showDC: Bool
@@ -433,6 +495,9 @@ public class SGSimpleSettings {
     
     @UserDefault(key: Keys.compactChatList.rawValue)
     public var compactChatList: Bool
+
+    @UserDefault(key: Keys.chatListLines.rawValue)
+    public var chatListLines: String
 
     @UserDefault(key: Keys.compactFolderNames.rawValue)
     public var compactFolderNames: Bool
@@ -488,6 +553,9 @@ public class SGSimpleSettings {
     
     @UserDefault(key: Keys.inputToolbar.rawValue)
     public var inputToolbar: Bool
+
+    @UserDefault(key: Keys.sendWithReturnKey.rawValue)
+    public var sendWithReturnKey: Bool
     
     @UserDefault(key: Keys.pinnedMessageNotifications.rawValue, userDefaults: UserDefaults(suiteName: APP_GROUP_IDENTIFIER) ?? .standard)
     public var pinnedMessageNotifications: String
@@ -512,6 +580,18 @@ public class SGSimpleSettings {
 
     @UserDefault(key: Keys.customAppBadge.rawValue)
     public var customAppBadge: String
+
+    @UserDefault(key: Keys.canUseNY.rawValue)
+    public var canUseNY: Bool
+
+    @UserDefault(key: Keys.nyStyle.rawValue)
+    public var nyStyle: String
+
+    @UserDefault(key: Keys.wideTabBar.rawValue)
+    public var wideTabBar: Bool
+    
+    @UserDefault(key: Keys.tabBarSearchEnabled.rawValue)
+    public var tabBarSearchEnabled: Bool
 }
 
 extension SGSimpleSettings {
@@ -531,6 +611,12 @@ extension SGSimpleSettings {
     
     public var transcriptionBackendEnum: SGSimpleSettings.TranscriptionBackend {
         return TranscriptionBackend(rawValue: transcriptionBackend) ?? .default
+    }
+}
+
+extension SGSimpleSettings {
+    public var isNYEnabled: Bool {
+        return canUseNY && NYStyle(rawValue: nyStyle) != .default
     }
 }
 

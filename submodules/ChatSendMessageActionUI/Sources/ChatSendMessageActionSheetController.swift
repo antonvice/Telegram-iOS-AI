@@ -79,9 +79,9 @@ public func makeChatSendMessageActionSheetController(
     peerId: EnginePeer.Id?,
     params: SendMessageActionSheetControllerParams,
     hasEntityKeyboard: Bool,
-    gesture: ContextGesture,
-    sourceSendButton: ASDisplayNode,
-    textInputView: UITextView,
+    gesture: ContextGesture?,
+    sourceSendButton: UIView,
+    textInputView: UITextView?,
     emojiViewProvider: ((ChatTextInputTextCustomEmojiAttribute) -> UIView)?,
     wallpaperBackgroundNode: WallpaperBackgroundNode? = nil,
     completion: @escaping () -> Void,
@@ -91,7 +91,8 @@ public func makeChatSendMessageActionSheetController(
     openPremiumPaywall: @escaping (ViewController) -> Void,
     reactionItems: [ReactionItem]? = nil,
     availableMessageEffects: AvailableMessageEffects? = nil,
-    isPremium: Bool = false
+    isPremium: Bool = false,
+    richTextPreview: ChatSendMessageContextScreenRichTextPreview? = nil
 ) -> ChatSendMessageActionSheetController {
     return ChatSendMessageContextScreen(
         sgTranslationContext: sgTranslationContext,
@@ -113,6 +114,7 @@ public func makeChatSendMessageActionSheetController(
         openPremiumPaywall: openPremiumPaywall,
         reactionItems: reactionItems,
         availableMessageEffects: availableMessageEffects,
-        isPremium: isPremium
+        isPremium: isPremium,
+        richTextPreview: richTextPreview
     )
 }

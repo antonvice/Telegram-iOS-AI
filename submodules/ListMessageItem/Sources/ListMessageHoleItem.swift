@@ -4,7 +4,6 @@ import AsyncDisplayKit
 import Display
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 
 final class ListMessageHoleItem: ListViewItem {
     public init() {
@@ -66,7 +65,7 @@ final class ListMessageHoleItemNode: ListViewItemNode {
     private var activityIndicator: UIActivityIndicatorView?
     
     init() {
-        super.init(layerBacked: false, dynamicBounce: false)
+        super.init(layerBacked: false)
     }
     
     override func didLoad() {
@@ -103,7 +102,7 @@ final class ListMessageHoleItemNode: ListViewItemNode {
         }
     }
     
-    func transitionNode(id: MessageId, media: Media) -> ASDisplayNode? {
+    func transitionNode(id: EngineMessage.Id, media: EngineMedia) -> ASDisplayNode? {
         return nil
     }
     

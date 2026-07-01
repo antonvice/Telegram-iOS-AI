@@ -1,9 +1,9 @@
 import Foundation
-import Postbox
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
 import TelegramStringFormatting
+import TextFormat
 import LocalizedPeerData
 import AccountContext
 
@@ -61,7 +61,7 @@ private func monthAtIndex(_ index: Int, strings: PresentationStrings) -> String 
     }
 }
 
-public func stringForMessageTimestampStatus(accountPeerId: PeerId, message: Message, dateTimeFormat: PresentationDateTimeFormat, nameDisplayOrder: PresentationPersonNameOrder, strings: PresentationStrings, format: MessageTimestampStatusFormat = .regular, associatedData: ChatMessageItemAssociatedData, ignoreAuthor: Bool = false) -> String {
+public func stringForMessageTimestampStatus(accountPeerId: EnginePeer.Id, message: EngineMessage, dateTimeFormat: PresentationDateTimeFormat, nameDisplayOrder: PresentationPersonNameOrder, strings: PresentationStrings, format: MessageTimestampStatusFormat = .regular, associatedData: ChatMessageItemAssociatedData, ignoreAuthor: Bool = false) -> String {
     if let adAttribute = message.adAttribute {
         switch adAttribute.messageType {
         case .sponsored:
@@ -95,8 +95,35 @@ public func stringForMessageTimestampStatus(accountPeerId: PeerId, message: Mess
         dateText = "         "
     }
     
+    if let repeatPeriod = message.scheduleRepeatPeriod {
+        let repeatString: String
+        switch repeatPeriod {
+        case 60:
+            repeatString = "1 min"
+        case 300:
+            repeatString = "5 min"
+        case 86400:
+            repeatString = strings.Message_RepeatPeriod_Daily
+        case 7 * 86400:
+            repeatString = strings.Message_RepeatPeriod_Weekly
+        case 14 * 86400:
+            repeatString = strings.Message_RepeatPeriod_Biweekly
+        case 30 * 86400:
+            repeatString = strings.Message_RepeatPeriod_Monthly
+        case 91 * 86400:
+            repeatString = strings.Message_RepeatPeriod_3Months
+        case 182 * 86400:
+            repeatString = strings.Message_RepeatPeriod_6Months
+        case 365 * 86400:
+            repeatString = strings.Message_RepeatPeriod_Yearly
+        default:
+            repeatString = "\(repeatPeriod)s"
+        }
+        dateText = strings.Message_RepeatAt(repeatString, dateText).string
+    }
+    
     if message.id.namespace == Namespaces.Message.ScheduledCloud, let _ = message.pendingProcessingAttribute {
-        return "appx. \(dateText)"
+        return strings.Message_Approximate(dateText).string
     }
     
     if displayFullDate {
@@ -122,17 +149,16 @@ public func stringForMessageTimestampStatus(accountPeerId: PeerId, message: Mess
             dayText = strings.Date_ChatDateHeaderYear(monthAtIndex(Int(timeinfo.tm_mon), strings: strings), "\(timeinfo.tm_mday)", "\(1900 + timeinfo.tm_year)").string
         }
         dateText = strings.Message_FullDateFormat(dayText, stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat)).string
-    }
-    else if let forwardInfo = message.forwardInfo, forwardInfo.flags.contains(.isImported) {
+    } else if let forwardInfo = message.forwardInfo, forwardInfo.flags.contains(.isImported) {
         dateText = strings.Message_ImportedDateFormat(dateStringForDay(strings: strings, dateTimeFormat: dateTimeFormat, timestamp: forwardInfo.date), stringForMessageTimestamp(timestamp: forwardInfo.date, dateTimeFormat: dateTimeFormat), dateText).string
     }
     
     var authorTitle: String?
-    if let author = message.author as? TelegramUser {
+    if let author = message.author, case .user = author {
         if let peer = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = peer.info {
             if let channel = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = channel.info, message.author?.id != channel.id, info.flags.contains(.messagesShouldHaveProfiles) {
             } else {
-                authorTitle = EnginePeer(author).displayTitle(strings: strings, displayOrder: nameDisplayOrder)
+                authorTitle = author.displayTitle(strings: strings, displayOrder: nameDisplayOrder)
             }
         } else if let forwardInfo = message.forwardInfo, forwardInfo.sourceMessageId?.peerId.namespace == Namespaces.Peer.CloudChannel {
             authorTitle = forwardInfo.authorSignature

@@ -7,7 +7,6 @@ import ComponentFlow
 import SwiftSignalKit
 import AccountContext
 import TelegramCore
-import Postbox
 import MultilineTextComponent
 import AvatarNode
 import TelegramPresentationData
@@ -229,7 +228,7 @@ public final class PeerListItemComponent: Component {
     let avatar: Avatar?
     let avatarComponent: AnyComponent<Empty>?
     let peer: EnginePeer?
-    let storyStats: PeerStoryStats?
+    let storyStats: EnginePeerStoryStats?
     let subtitle: Subtitle?
     let subtitleComponent: AnyComponent<Empty>?
     let subtitleAccessory: SubtitleAccessory
@@ -260,7 +259,7 @@ public final class PeerListItemComponent: Component {
         avatar: Avatar? = nil,
         avatarComponent: AnyComponent<Empty>? = nil,
         peer: EnginePeer?,
-        storyStats: PeerStoryStats? = nil,
+        storyStats: EnginePeerStoryStats? = nil,
         subtitle: Subtitle?,
         subtitleComponent: AnyComponent<Empty>? = nil,
         subtitleAccessory: SubtitleAccessory,
@@ -464,6 +463,7 @@ public final class PeerListItemComponent: Component {
         private var isExtractedToContextMenu: Bool = false
         
         public var customUpdateIsHighlighted: ((Bool) -> Void)?
+        public var enumerateSiblings: (((UIView) -> Void) -> Void)?
         public private(set) var separatorInset: CGFloat = 0.0
         
         override init(frame: CGRect) {
@@ -940,7 +940,8 @@ public final class PeerListItemComponent: Component {
                         return AvatarNode.StoryStats(
                             totalCount: storyStats.totalCount == 0 ? 0 : 1,
                             unseenCount: storyStats.unseenCount == 0 ? 0 : 1,
-                            hasUnseenCloseFriendsItems: storyStats.hasUnseenCloseFriends
+                            hasUnseenCloseFriendsItems: storyStats.hasUnseenCloseFriends,
+                            hasLiveItems: storyStats.hasLiveItems
                         )
                     }, presentationParams: AvatarNode.StoryPresentationParams(
                         colors: AvatarNode.Colors(theme: component.theme),
@@ -1318,11 +1319,11 @@ public final class PeerListItemComponent: Component {
             
             
             var mediaReference: AnyMediaReference?
-            if let peer = component.peer, let peerReference = PeerReference(peer._asPeer()) {
+            if let peer = component.peer, let peerReference = PeerReference(peer) {
                 if let story = component.story {
                     mediaReference = .story(peer: peerReference, id: story.id, media: story.media._asMedia())
                 } else if let message = component.message {
-                    var selectedMedia: Media?
+                    var selectedMedia: EngineRawMedia?
                     for media in message.media {
                         if let image = media as? TelegramMediaImage {
                             selectedMedia = image

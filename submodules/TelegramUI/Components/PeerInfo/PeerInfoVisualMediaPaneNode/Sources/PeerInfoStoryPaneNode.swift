@@ -4,8 +4,8 @@ import UIKit
 import Display
 import TelegramCore
 import SwiftSignalKit
-import Postbox
 import TelegramPresentationData
+import PresentationDataUtils
 import AccountContext
 import ContextUI
 import PhotoResources
@@ -30,7 +30,6 @@ import StoryContainerScreen
 import EmptyStateIndicatorComponent
 import UIKitRuntimeUtils
 import PeerInfoPaneNode
-import ShareController
 import UndoUI
 import PlainButtonComponent
 import ComponentDisplayAdapters
@@ -56,7 +55,7 @@ private final class VisualMediaItemInteraction {
     let openItemContextActions: (EngineStoryItem, ASDisplayNode, CGRect, ContextGesture?) -> Void
     let toggleSelection: (Int32, Bool) -> Void
     
-    var hiddenStories = Set<StoryId>()
+    var hiddenStories = Set<EngineStoryId>()
     var selectedIds: Set<Int32>?
     
     init(
@@ -71,7 +70,7 @@ private final class VisualMediaItemInteraction {
 }
 
 private final class VisualMediaHoleAnchor: SparseItemGrid.HoleAnchor {
-    let storyId: StoryId
+    let storyId: EngineStoryId
     override var id: AnyHashable {
         return AnyHashable(self.storyId)
     }
@@ -86,7 +85,7 @@ private final class VisualMediaHoleAnchor: SparseItemGrid.HoleAnchor {
         return self.localMonthTimestamp
     }
 
-    init(index: Int, storyId: StoryId, localMonthTimestamp: Int32) {
+    init(index: Int, storyId: EngineStoryId, localMonthTimestamp: Int32) {
         self.indexValue = index
         self.storyId = storyId
         self.localMonthTimestamp = localMonthTimestamp
@@ -103,7 +102,7 @@ private final class VisualMediaItem: SparseItemGrid.Item {
     }
     let localMonthTimestamp: Int32
     let peer: PeerReference
-    let storyId: StoryId
+    let storyId: EngineStoryId
     let story: EngineStoryItem
     let authorPeer: EnginePeer?
     let isPinned: Bool
@@ -122,7 +121,7 @@ private final class VisualMediaItem: SparseItemGrid.Item {
         return VisualMediaHoleAnchor(index: self.index, storyId: self.storyId, localMonthTimestamp: self.localMonthTimestamp)
     }
     
-    init(index: Int, peer: PeerReference, storyId: StoryId, story: EngineStoryItem, authorPeer: EnginePeer?, isPinned: Bool, localMonthTimestamp: Int32, isReorderable: Bool, isEnabled: Bool) {
+    init(index: Int, peer: PeerReference, storyId: EngineStoryId, story: EngineStoryItem, authorPeer: EnginePeer?, isPinned: Bool, localMonthTimestamp: Int32, isReorderable: Bool, isEnabled: Bool) {
         self.indexValue = index
         self.peer = peer
         self.storyId = storyId
@@ -489,7 +488,7 @@ private final class DurationLayer: SimpleLayer {
             })
             self.contents = image?.cgImage
             
-            if let smallProfileImage = author.smallProfileImage, let peerReference = PeerReference(author._asPeer()) {
+            if let smallProfileImage = author.smallProfileImage, let peerReference = PeerReference(author) {
                 if let result = directMediaImageCache.getAvatarImage(peer: peerReference, resource: MediaResourceReference.avatar(peer: peerReference, resource: smallProfileImage.resource), immediateThumbnail: smallProfileImage.immediateThumbnailData, size: 24, includeBlurred: true, synchronous: synchronous == .full) {
                     if let image = result.image {
                         avatarLayer.contents = image.cgImage
@@ -640,6 +639,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
             self.durationLayer = nil
             durationLayer.removeFromSuperlayer()
         }
+        
         
         if let topRightIcon {
             if let privacyTypeLayer = self.privacyTypeLayer {
@@ -854,7 +854,7 @@ private final class ItemLayer: CALayer, SparseItemGridLayer {
                 binding.bindLayers(items: [item], layers: [displayItem], size: size, insets: insets, synchronous: .none)
             } else {
                 if let layer = displayItem.layer as? ItemLayer {
-                    var selectedMedia: Media?
+                    var selectedMedia: EngineRawMedia?
                     if let image = item.story.media._asMedia() as? TelegramMediaImage {
                         selectedMedia = image
                     } else if let file = item.story.media._asMedia() as? TelegramMediaFile {
@@ -1123,7 +1123,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding {
     var updateShimmerLayersImpl: ((SparseItemGridDisplayItem) -> Void)?
     var reorderIfPossibleImpl: ((SparseItemGrid.Item, Int) -> Void)?
     
-    var revealedSpoilerMessageIds = Set<MessageId>()
+    var revealedSpoilerMessageIds = Set<EngineMessage.Id>()
 
     private var shimmerImages: [CGFloat: UIImage] = [:]
 
@@ -1210,7 +1210,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding {
             let hasSpoiler = false
             layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
             
-            var selectedMedia: Media?
+            var selectedMedia: EngineRawMedia?
             if let image = story.media._asMedia() as? TelegramMediaImage {
                 selectedMedia = image
             } else if let file = story.media._asMedia() as? TelegramMediaFile {
@@ -1321,7 +1321,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding {
         }
     }
     
-    func updateLayerData(story: EngineStoryItem, item: VisualMediaItem, selectedMedia: Media, layer: ItemLayer, synchronous: SparseItemGrid.Synchronous) {
+    func updateLayerData(story: EngineStoryItem, item: VisualMediaItem, selectedMedia: EngineRawMedia, layer: ItemLayer, synchronous: SparseItemGrid.Synchronous) {
         var viewCount: Int32?
         if let value = story.views?.seenCount {
             viewCount = Int32(value)
@@ -1526,7 +1526,6 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         var address: String?
         var distance: Double?
         var drivingTime: ExpectedTravelTime
-        var transitTime: ExpectedTravelTime
         var walkingTime: ExpectedTravelTime
         var hasEta: Bool
         
@@ -1535,7 +1534,6 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             address: String?,
             distance: Double?,
             drivingTime: ExpectedTravelTime,
-            transitTime: ExpectedTravelTime,
             walkingTime: ExpectedTravelTime,
             hasEta: Bool
         ) {
@@ -1543,7 +1541,6 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             self.address = address
             self.distance = distance
             self.drivingTime = drivingTime
-            self.transitTime = transitTime
             self.walkingTime = walkingTime
             self.hasEta = hasEta
         }
@@ -1561,7 +1558,6 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
 
     private let contextGestureContainerNode: ContextControllerSourceNode
     
-    private var mapOptionsNode: LocationOptionsNode?
     private var mapNode: LocationMapHeaderNode?
     private var mapDisposable: Disposable?
     
@@ -1586,7 +1582,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
     private let directMediaImageCache: DirectMediaImageCache
     private var items: SparseItemGrid.Items?
     private var pinnedIds: Set<Int32> = Set()
-    private var reorderedIds: [StoryId]?
+    private var reorderedIds: [EngineStoryId]?
     private var itemCount: Int?
     private var didUpdateItemsOnce: Bool = false
     private var itemTabId: AnyHashable?
@@ -1824,6 +1820,8 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         self.maxStoriesPerFolder = maxStoriesPerFolder
         
         super.init()
+        
+        self.clipsToBounds = true
 
         if case .peer = self.scope {
             let _ = (ApplicationSpecificNotice.getSharedMediaScrollingTooltip(accountManager: context.sharedContext.accountManager)
@@ -2112,7 +2110,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             }
 
             if case .botPreview = scope {
-                let backgroundColor = presentationData.theme.list.plainBackgroundColor
+                let backgroundColor = presentationData.theme.list.blocksBackgroundColor
                 let foregroundColor = presentationData.theme.list.itemBlocksBackgroundColor.withAlphaComponent(0.6)
                 
                 return SparseItemGrid.ShimmerColors(background: backgroundColor.argb, foreground: foregroundColor.argb)
@@ -2189,6 +2187,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         if case .location = scope {
             let mapNode = LocationMapHeaderNode(
                 presentationData: self.presentationData,
+                glass: true,
                 toggleMapModeSelection: { [weak self] in
                     guard let self else {
                         return
@@ -2196,6 +2195,16 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                     
                     var state = self.locationViewState
                     state.displayingMapModeOptions = !state.displayingMapModeOptions
+                    self.locationViewState = state
+                },
+                updateMapMode: { [weak self] mode in
+                    guard let self else {
+                        return
+                    }
+                    
+                    var state = self.locationViewState
+                    state.mapMode = mode
+                    state.displayingMapModeOptions = false
                     self.locationViewState = state
                 },
                 goToUserLocation: { [weak self] in
@@ -2328,7 +2337,6 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             
             strongSelf.itemGridBinding.updatePresentationData(presentationData: presentationData)
             strongSelf.itemGrid.updatePresentationData(theme: presentationData.theme)
-            strongSelf.mapOptionsNode?.updatePresentationData(presentationData)
         })
         
         self.requestHistoryAroundVisiblePosition(synchronous: false, reloadAtTop: false)
@@ -2349,24 +2357,21 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 throttledUserLocation(mapNode.mapNode.userLocation)
             )
             
-            var eta: Signal<(ExpectedTravelTime, ExpectedTravelTime, ExpectedTravelTime), NoError> = .single((.calculating, .calculating, .calculating))
+            var eta: Signal<(ExpectedTravelTime, ExpectedTravelTime), NoError> = .single((.calculating, .calculating))
             var address: Signal<String?, NoError> = .single(nil)
             
             let locale = localeWithStrings(self.presentationData.strings)
-            eta = .single((.calculating, .calculating, .calculating))
-            |> then(combineLatest(queue: Queue.mainQueue(), getExpectedTravelTime(coordinate: locationCoordinate, transportType: .automobile), getExpectedTravelTime(coordinate: locationCoordinate, transportType: .transit), getExpectedTravelTime(coordinate: locationCoordinate, transportType: .walking))
-                    |> mapToSignal { drivingTime, transitTime, walkingTime -> Signal<(ExpectedTravelTime, ExpectedTravelTime, ExpectedTravelTime), NoError> in
+            eta = .single((.calculating, .calculating))
+            |> then(combineLatest(queue: Queue.mainQueue(), getExpectedTravelTime(coordinate: locationCoordinate, transportType: .automobile),  getExpectedTravelTime(coordinate: locationCoordinate, transportType: .walking))
+                    |> mapToSignal { drivingTime, walkingTime -> Signal<(ExpectedTravelTime, ExpectedTravelTime), NoError> in
                 if case .calculating = drivingTime {
-                    return .complete()
-                }
-                if case .calculating = transitTime {
                     return .complete()
                 }
                 if case .calculating = walkingTime {
                     return .complete()
                 }
                 
-                return .single((drivingTime, transitTime, walkingTime))
+                return .single((drivingTime, walkingTime))
             })
             
             /*if let venue = location.venue, let venueAddress = venue.address, !venueAddress.isEmpty {
@@ -2411,8 +2416,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                     address: address,
                     distance: distance,
                     drivingTime: eta.0,
-                    transitTime: eta.1,
-                    walkingTime: eta.2,
+                    walkingTime: eta.1,
                     hasEta: false
                 )
                 
@@ -2550,7 +2554,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                             if let story = folderPreview.item {
                                 var imageSignal: Signal<UIImage?, NoError>?
                                 
-                                var selectedMedia: Media?
+                                var selectedMedia: EngineRawMedia?
                                 if let image = story.media._asMedia() as? TelegramMediaImage {
                                     selectedMedia = image
                                 } else if let file = story.media._asMedia() as? TelegramMediaFile {
@@ -2760,28 +2764,14 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                         guard let self else {
                             return
                         }
-                        guard let peer, let peerReference = PeerReference(peer._asPeer()) else {
+                        guard let peer, let peerReference = PeerReference(peer) else {
                             return
                         }
                         
-                        let shareController = ShareController(
-                            context: self.context,
-                            subject: .media(.story(peer: peerReference, id: item.id, media: TelegramMediaStory(storyId: StoryId(peerId: peer.id, id: item.id), isMention: false)), nil),
-                            presetText: nil,
-                            preferredAction: .default,
-                            showInChat: nil,
-                            fromForeignApp: false,
-                            segmentedValues: nil,
-                            externalShare: false,
-                            immediateExternalShare: false,
-                            switchableAccounts: [],
-                            immediatePeerId: nil,
-                            updatedPresentationData: nil,
-                            forceTheme: nil,
-                            forcedActionTitle: nil,
-                            shareAsLink: false,
-                            collectibleItemInfo: nil
-                        )
+                        let shareController = self.context.sharedContext.makeShareController(context: self.context, params: ShareControllerParams(
+                            subject: .media(.story(peer: peerReference, id: item.id, media: TelegramMediaStory(storyId: EngineStoryId(peerId: peer.id, id: item.id), isMention: false)), nil),
+                            externalShare: false
+                        ))
                         self.parentController?.present(shareController, in: .window(.root))
                     })
                 })
@@ -2862,7 +2852,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         self.tempContextContentItemNode = tempSourceNode
         self.addSubnode(tempSourceNode)
         
-        let contextController = ContextController(presentationData: self.presentationData, source: .extracted(ExtractedContentSourceImpl(controller: parentController, sourceNode: tempSourceNode.contextSourceNode, keepInPlace: false, blurBackground: true)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        let contextController = makeContextController(presentationData: self.presentationData, source: .extracted(ExtractedContentSourceImpl(controller: parentController, sourceNode: tempSourceNode.contextSourceNode, keepInPlace: false, blurBackground: true)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
         parentController.presentInGlobalOverlay(contextController)
     }
 
@@ -2889,7 +2879,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         }
     }
     
-    public func ensureMessageIsVisible(id: MessageId) {
+    public func ensureMessageIsVisible(id: EngineMessage.Id) {
     }
     
     private func requestHistoryAroundVisiblePosition(synchronous: Bool, reloadAtTop: Bool, animated: Bool = true) {
@@ -3046,7 +3036,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         if let reorderedIds = self.reorderedIds {
             var fixedStateItems: [StoryListContext.State.Item] = []
             
-            var seenIds = Set<StoryId>()
+            var seenIds = Set<EngineStoryId>()
             for id in reorderedIds {
                 if let index = stateItems.firstIndex(where: { $0.id == id }) {
                     seenIds.insert(id)
@@ -3068,7 +3058,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             if let value = state.peerReference {
                 peerReference = value
             } else if let peer = item.peer {
-                peerReference = PeerReference(peer._asPeer())
+                peerReference = PeerReference(peer)
             }
             guard let peerReference else {
                 continue
@@ -3108,7 +3098,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             ))
         }
         if mappedItems.count < state.totalCount, let lastItem = state.items.last, let _ = state.loadMoreToken {
-            mappedHoles.append(VisualMediaHoleAnchor(index: mappedItems.count, storyId: StoryId(peerId: context.account.peerId, id: Int32.max), localMonthTimestamp: Month(localTimestamp: lastItem.storyItem.timestamp + timezoneOffset).packedValue))
+            mappedHoles.append(VisualMediaHoleAnchor(index: mappedItems.count, storyId: EngineStoryId(peerId: context.account.peerId, id: Int32.max), localMonthTimestamp: Month(localTimestamp: lastItem.storyItem.timestamp + timezoneOffset).packedValue))
         }
         totalCount = state.totalCount
         totalCount = max(mappedItems.count, totalCount)
@@ -3270,7 +3260,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 return
             }
             
-            var ids = items.items.compactMap { item -> StoryId? in
+            var ids = items.items.compactMap { item -> EngineStoryId? in
                 return (item as? VisualMediaItem)?.storyId
             }
             
@@ -3307,7 +3297,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         self.itemGrid.brieflyDisableTouchActions()
     }
     
-    public func findLoadedMessage(id: MessageId) -> Message? {
+    public func findLoadedMessage(id: EngineMessage.Id) -> EngineMessage? {
         return nil
     }
     
@@ -3321,7 +3311,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
     public func cancelPreviewGestures() {
     }
     
-    public func transitionNodeForGallery(messageId: MessageId, media: Media) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+    public func transitionNodeForGallery(messageId: EngineMessage.Id, media: EngineMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
         return nil
     }
     
@@ -3613,9 +3603,9 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 controller?.dismissAnimated()
             }
             
-            var mappedMedia: [Media] = []
+            var mappedMedia: [EngineRawMedia] = []
             if let items = self.items {
-                mappedMedia = items.items.compactMap { item -> Media? in
+                mappedMedia = items.items.compactMap { item -> EngineRawMedia? in
                     guard let item = item as? VisualMediaItem else {
                         return nil
                     }
@@ -3723,6 +3713,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             navigationBarHeight: 0.0,
             topPadding: mapOverscrollInset + self.additionalNavigationHeight,
             controlsTopPadding: controlsTopPadding,
+            controlsBottomPadding: 0.0,
             offset: mapOffset,
             size: mapSize,
             transition: transition
@@ -3763,12 +3754,10 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 address: addressString,
                 distance: distanceString,
                 drivingTime: mapInfoData.drivingTime,
-                transitTime: mapInfoData.transitTime,
                 walkingTime: mapInfoData.walkingTime,
                 hasEta: mapInfoData.hasEta,
                 action: {},
                 drivingAction: {},
-                transitAction: {},
                 walkingAction: {}
             )
             let (mapInfoLayout, mapInfoReadyAndApply) = mapInfoNode.asyncLayout()(
@@ -3981,7 +3970,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                             }
                             
                             let presentationData = self.presentationData
-                            let contextController = ContextController(
+                            let contextController = makeContextController(
                                 presentationData: presentationData,
                                 source: .extracted(ItemExtractedContentSource(
                                     sourceNode: sourceNode,
@@ -4020,14 +4009,17 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             transition: folderTabTransition,
             component: AnyComponent(TabSelectorComponent(
                 colors: TabSelectorComponent.Colors(
-                    foreground: self.presentationData.theme.list.itemPrimaryTextColor.withMultipliedAlpha(0.8),
-                    selection: self.presentationData.theme.list.itemPrimaryTextColor.withMultipliedAlpha(0.05)
+                    foreground: self.presentationData.theme.list.itemPrimaryTextColor,
+                    selection: self.presentationData.theme.list.itemPrimaryTextColor.withMultipliedAlpha(0.05),
+                    normal: self.presentationData.theme.list.itemPrimaryTextColor,
+                    simple: true
                 ),
                 theme: self.presentationData.theme,
                 customLayout: TabSelectorComponent.CustomLayout(
-                    font: Font.medium(14.0),
+                    font: Font.medium(15.0),
                     spacing: 9.0,
-                    verticalInset: 11.0
+                    verticalInset: 11.0,
+                    height: 44.0 - 5.0 * 2.0
                 ),
                 items: folderItems,
                 selectedId: selectedId,
@@ -4086,9 +4078,9 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 }
             )),
             environment: {},
-            containerSize: CGSize(width: size.width, height: 44.0)
+            containerSize: CGSize(width: size.width - 6.0 * 2.0, height: 44.0)
         )
-        var folderTabFrame = CGRect(origin: CGPoint(x: floor((size.width - folderTabSize.width) * 0.5), y: topInset - 11.0), size: folderTabSize)
+        var folderTabFrame = CGRect(origin: CGPoint(x: floor((size.width - folderTabSize.width) * 0.5), y: topInset - 21.0), size: folderTabSize)
         
         let effectiveScrollingOffset: CGFloat
         effectiveScrollingOffset = self.itemGrid.scrollingOffset
@@ -4205,34 +4197,10 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
         if self.mapNode != nil {
             self.updateMapLayout(size: size, topInset: topInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, transition: transition)
             gridTopInset += self.effectiveMapHeight
-            
-            let mapOptionsNode: LocationOptionsNode
-            if let current = self.mapOptionsNode {
-                mapOptionsNode = current
-            } else {
-                mapOptionsNode = LocationOptionsNode(presentationData: self.presentationData, hasBackground: false, updateMapMode: { [weak self] mode in
-                    guard let self else {
-                        return
-                    }
-                    
-                    var state = self.locationViewState
-                    state.mapMode = mode
-                    state.displayingMapModeOptions = false
-                    self.locationViewState = state
-                })
-                mapOptionsNode.clipsToBounds = true
-                self.mapOptionsNode = mapOptionsNode
-                self.parentController?.navigationBar?.additionalContentNode.addSubnode(mapOptionsNode)
-            }
-            
-            let mapOptionsFrame = CGRect(origin: CGPoint(x: 0.0, y: topInset - self.additionalNavigationHeight), size: CGSize(width: size.width, height: self.additionalNavigationHeight))
-            transition.updatePosition(node: mapOptionsNode, position: mapOptionsFrame.center)
-            transition.updateBounds(node: mapOptionsNode, bounds: CGRect(origin: CGPoint(x: 0.0, y: 38.0 - self.additionalNavigationHeight), size: mapOptionsFrame.size))
-            mapOptionsNode.updateLayout(size: mapOptionsFrame.size, leftInset: sideInset, rightInset: sideInset, transition: transition)
         }
         
         var hasBarBackground = false
-        if self.isProfileEmbedded {
+        if self.isProfileEmbedded && !"".isEmpty {
             if case .botPreview = self.scope {
                 hasBarBackground = true
             } else if case let .peer(_, _, isArchived) = self.scope, ((self.canManageStories && !isArchived) || !self.currentStoryFolders.isEmpty) {
@@ -4274,9 +4242,9 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             if case .botPreview = self.scope {
                 updateBotPreviewFooter(size: size, bottomInset: 0.0, transition: transition)
                 if let botPreviewFooterView = self.botPreviewFooter?.view {
-                listBottomInset += 18.0 + botPreviewFooterView.bounds.height
+                    listBottomInset += 18.0 + botPreviewFooterView.bounds.height
+                }
             }
-        }
         }
         
         if self.isProfileEmbedded, let selectedIds = self.itemInteraction.selectedIds, self.canManageStories, case let .peer(peerId, _, isArchived) = self.scope {
@@ -4585,12 +4553,13 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 } else {
                     backgroundColor = presentationData.theme.list.blocksBackgroundColor
                 }
+                let _ = backgroundColor
                 
-                if self.didUpdateItemsOnce {
+                /*if self.didUpdateItemsOnce {
                     ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut)).setBackgroundColor(view: self.view, color: backgroundColor)
                 } else {
                     self.view.backgroundColor = backgroundColor
-                }
+                }*/
             } else {
                 let emptyStateView: ComponentView<Empty>
                 var emptyStateTransition = ComponentTransition(transition)
@@ -4652,12 +4621,13 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 } else {
                     backgroundColor = presentationData.theme.list.blocksBackgroundColor
                 }
+                let _ = backgroundColor
                 
-                if self.didUpdateItemsOnce {
+                /*if self.didUpdateItemsOnce {
                     ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut)).setBackgroundColor(view: self.view, color: backgroundColor)
                 } else {
                     self.view.backgroundColor = backgroundColor
-                }
+                }*/
             }
         } else if case .botPreview = self.scope, let items = self.items, items.items.isEmpty, items.count == 0 {
             let emptyStateView: ComponentView<Empty>
@@ -4737,12 +4707,13 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             } else {
                 backgroundColor = presentationData.theme.list.blocksBackgroundColor
             }
+            let _ = backgroundColor
             
-            if self.didUpdateItemsOnce {
+            /*if self.didUpdateItemsOnce {
                 ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut)).setBackgroundColor(view: self.view, color: backgroundColor)
             } else {
                 self.view.backgroundColor = backgroundColor
-            }
+            }*/
         } else if case let .peer(_, _, isArchived) = self.scope, self.canManageStories, !isArchived, self.isProfileEmbedded, let items = self.items, items.items.isEmpty, items.count == 0 {
             let emptyStateView: ComponentView<Empty>
             var emptyStateTransition = ComponentTransition(transition)
@@ -4818,12 +4789,13 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             } else {
                 backgroundColor = presentationData.theme.list.blocksBackgroundColor
             }
+            let _ = backgroundColor
             
-            if self.didUpdateItemsOnce {
+            /*if self.didUpdateItemsOnce {
                 ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut)).setBackgroundColor(view: self.view, color: backgroundColor)
             } else {
                 self.view.backgroundColor = backgroundColor
-            }
+            }*/
         } else {
             if let emptyStateView = self.emptyStateView {
                 let subTransition = ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut))
@@ -4839,17 +4811,17 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                     }
                 }
                 
-                if self.isProfileEmbedded, case .botPreview = self.scope {
+                /*if self.isProfileEmbedded, case .botPreview = self.scope {
                     subTransition.setBackgroundColor(view: self.view, color: presentationData.theme.list.blocksBackgroundColor)
                 } else if self.isProfileEmbedded, case let .peer(_, _, isArchived) = self.scope, ((self.canManageStories && !isArchived) || !self.currentStoryFolders.isEmpty), self.isProfileEmbedded {
                     subTransition.setBackgroundColor(view: self.view, color: presentationData.theme.list.blocksBackgroundColor)
                 } else if self.isProfileEmbedded {
-                    subTransition.setBackgroundColor(view: self.view, color: presentationData.theme.list.plainBackgroundColor)
+                    subTransition.setBackgroundColor(view: self.view, color: presentationData.theme.list.blocksBackgroundColor)
                 } else {
                     subTransition.setBackgroundColor(view: self.view, color: presentationData.theme.list.blocksBackgroundColor)
-                }
+                }*/
             } else {
-                if self.isProfileEmbedded, case .botPreview = self.scope {
+                /*if self.isProfileEmbedded, case .botPreview = self.scope {
                     self.view.backgroundColor = presentationData.theme.list.blocksBackgroundColor
                 } else if self.isProfileEmbedded, case let .peer(_, _, isArchived) = self.scope, self.canManageStories, self.isProfileEmbedded, !isArchived {
                     self.view.backgroundColor = presentationData.theme.list.blocksBackgroundColor
@@ -4859,7 +4831,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                     } else {
                         self.view.backgroundColor = .clear
                     }
-                }
+                }*/
             }
         }
 
@@ -5009,7 +4981,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
     
     private func presentAddStoryFolder(addItems: [EngineStoryItem] = []) {
         let promptController = promptController(
-            sharedContext: self.context.sharedContext,
+            context: self.context,
             updatedPresentationData: nil,
             text: self.presentationData.strings.Stories_CreateAlbum_Title,
             titleFont: .bold,
@@ -5042,7 +5014,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
     
     private func presentRenameStoryFolder(id: Int64, title: String) {
         let promptController = promptController(
-            sharedContext: self.context.sharedContext,
+            context: self.context,
             updatedPresentationData: nil,
             text: self.presentationData.strings.Stories_EditAlbum_Title,
             titleFont: .bold,
@@ -5169,15 +5141,15 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
     }
     
     public func presentUnableToAddMorePreviewsAlert() {
-        self.parentController?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: self.presentationData), title: nil, text: self.presentationData.strings.BotPreviews_AlertTooManyPreviews(Int32(self.maxBotPreviewCount)), actions: [
+        self.parentController?.present(textAlertController(context: self.context, title: nil, text: self.presentationData.strings.BotPreviews_AlertTooManyPreviews(Int32(self.maxBotPreviewCount)), actions: [
             TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {
             })
         ], parseMarkdown: true), in: .window(.root))
     }
     
     public func presentDeleteBotPreviewLanguage() {
-        self.parentController?.present(standardTextAlertController(theme: AlertControllerTheme(presentationData: self.presentationData), title: self.presentationData.strings.BotPreviews_DeleteTranslationAlert_Title, text: self.presentationData.strings.BotPreviews_DeleteTranslationAlert_Text, actions: [
-            TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_Cancel, action: {
+        self.parentController?.present(textAlertController(context: self.context, title: self.presentationData.strings.BotPreviews_DeleteTranslationAlert_Title, text: self.presentationData.strings.BotPreviews_DeleteTranslationAlert_Text, actions: [
+            TextAlertAction(type: .genericAction, title: self.presentationData.strings.Common_Cancel, action: {
             }),
             TextAlertAction(type: .destructiveAction, title: self.presentationData.strings.Common_OK, action: { [weak self] in
                 guard let self else {
@@ -5223,9 +5195,9 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
             return
         }
         
-        var mappedMedia: [Media] = []
+        var mappedMedia: [EngineRawMedia] = []
         if let items = self.items {
-            mappedMedia = items.items.compactMap { item -> Media? in
+            mappedMedia = items.items.compactMap { item -> EngineRawMedia? in
                 guard let item = item as? VisualMediaItem else {
                     return nil
                 }
@@ -5321,7 +5293,7 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 self.reorderedIds = nil
                 if case .botPreview = self.scope, let listSource = self.listSource as? BotPreviewStoryListContext {
                     if let items = self.items {
-                        var reorderedMedia: [Media] = []
+                        var reorderedMedia: [EngineRawMedia] = []
                         
                         for id in reorderedIds {
                             if let item = items.items.first(where: { ($0 as? VisualMediaItem)?.storyId == id }) as? VisualMediaItem {
@@ -5389,83 +5361,69 @@ public final class PeerInfoStoryPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScr
                 urlBase = "\(peer.id.id._internalGetInt64Value())"
             }
             
-            let shareController = ShareController(
-                context: self.context,
+            let shareController = self.context.sharedContext.makeShareController(context: self.context, params: ShareControllerParams(
                 subject: .url("https://t.me/\(urlBase)/a/\(id)"),
-                presetText: nil,
-                preferredAction: .default,
-                showInChat: nil,
-                fromForeignApp: false,
-                segmentedValues: nil,
                 externalShare: false,
-                immediateExternalShare: false,
-                switchableAccounts: [],
-                immediatePeerId: nil,
-                updatedPresentationData: nil,
-                forceTheme: nil,
-                forcedActionTitle: nil,
-                shareAsLink: false,
-                collectibleItemInfo: nil
-            )
-            self.parentController?.present(shareController, in: .window(.root))
-            shareController.completed = { [weak self] peerIds in
-                guard let self else {
-                    return
-                }
-                let _ = (self.context.engine.data.get(
-                    EngineDataList(
-                        peerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init)
-                    )
-                )
-                |> deliverOnMainQueue).startStandalone(next: { [weak self] peerList in
+                actionCompleted: { [weak self] in
                     guard let self else {
                         return
                     }
-                    
-                    let peers = peerList.compactMap { $0 }
                     let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-                    
-                    let text: String
-                    var savedMessages = false
-                    if peers.count == 1, let peer = peers.first {
-                        let peerName = peer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
-                        text = presentationData.strings.WebBrowser_LinkForwardTooltip_Chat_One(peerName).string
-                        savedMessages = peer.id == self.context.account.peerId
-                    } else if peers.count == 2, let firstPeer = peers.first, let secondPeer = peers.last {
-                        let firstPeerName = firstPeer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : firstPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
-                        let secondPeerName = secondPeer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : secondPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
-                        text = presentationData.strings.WebBrowser_LinkForwardTooltip_TwoChats_One(firstPeerName, secondPeerName).string
-                    } else if let peer = peers.first {
-                        let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
-                        text = presentationData.strings.WebBrowser_LinkForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string
-                    } else {
-                        text = ""
+                    self.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .linkCopied(title: nil, text: presentationData.strings.Conversation_LinkCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .window(.root))
+                },
+                completed: { [weak self] peerIds in
+                    guard let self else {
+                        return
                     }
-                    
-                    self.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: savedMessages, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { [weak self] action in
-                        if savedMessages, let self, action == .info {
-                            let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: self.context.account.peerId))
-                            |> deliverOnMainQueue).start(next: { [weak self] peer in
-                                guard let self, let peer else {
-                                    return
-                                }
-                                guard let navigationController = self.parentController?.navigationController as? NavigationController else {
-                                    return
-                                }
-                                self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), forceOpenChat: true))
-                            })
+                    let _ = (self.context.engine.data.get(
+                        EngineDataList(
+                            peerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init)
+                        )
+                    )
+                    |> deliverOnMainQueue).startStandalone(next: { [weak self] peerList in
+                        guard let self else {
+                            return
                         }
-                        return false
-                    }), in: .current)
-                })
-            }
-            shareController.actionCompleted = { [weak self] in
-                guard let self else {
-                    return
+
+                        let peers = peerList.compactMap { $0 }
+                        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+
+                        let text: String
+                        var savedMessages = false
+                        if peers.count == 1, let peer = peers.first {
+                            let peerName = peer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                            text = presentationData.strings.WebBrowser_LinkForwardTooltip_Chat_One(peerName).string
+                            savedMessages = peer.id == self.context.account.peerId
+                        } else if peers.count == 2, let firstPeer = peers.first, let secondPeer = peers.last {
+                            let firstPeerName = firstPeer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : firstPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                            let secondPeerName = secondPeer.id == self.context.account.peerId ? presentationData.strings.DialogList_SavedMessages : secondPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                            text = presentationData.strings.WebBrowser_LinkForwardTooltip_TwoChats_One(firstPeerName, secondPeerName).string
+                        } else if let peer = peers.first {
+                            let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                            text = presentationData.strings.WebBrowser_LinkForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string
+                        } else {
+                            text = ""
+                        }
+
+                        self.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .forward(savedMessages: savedMessages, text: text), elevatedLayout: false, animateInAsReplacement: true, action: { [weak self] action in
+                            if savedMessages, let self, action == .info {
+                                let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: self.context.account.peerId))
+                                |> deliverOnMainQueue).start(next: { [weak self] peer in
+                                    guard let self, let peer else {
+                                        return
+                                    }
+                                    guard let navigationController = self.parentController?.navigationController as? NavigationController else {
+                                        return
+                                    }
+                                    self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), forceOpenChat: true))
+                                })
+                            }
+                            return false
+                        }), in: .current)
+                    })
                 }
-                let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-                self.parentController?.present(UndoOverlayController(presentationData: presentationData, content: .linkCopied(title: nil, text: presentationData.strings.Conversation_LinkCopied), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .window(.root))
-            }
+            ))
+            self.parentController?.present(shareController, in: .window(.root))
         }
     }
 }

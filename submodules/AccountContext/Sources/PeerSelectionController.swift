@@ -2,7 +2,6 @@ import Foundation
 import Display
 import SwiftSignalKit
 import TelegramCore
-import Postbox
 import TelegramPresentationData
 import AnimationCache
 import MultiAnimationRenderer
@@ -66,7 +65,9 @@ public final class PeerSelectionControllerParams {
     public let hasTypeHeaders: Bool
     public let selectForumThreads: Bool
     public let hasCreation: Bool
+    public let immediatelySwitchToContacts: Bool
     public let immediatelyActivateMultipleSelection: Bool
+    public let suggestedPeers: [EnginePeer]
     
     public init(
         context: AccountContext,
@@ -89,7 +90,9 @@ public final class PeerSelectionControllerParams {
         hasTypeHeaders: Bool = false,
         selectForumThreads: Bool = false,
         hasCreation: Bool = false,
-        immediatelyActivateMultipleSelection: Bool = false
+        immediatelySwitchToContacts: Bool = false,
+        immediatelyActivateMultipleSelection: Bool = false,
+        suggestedPeers: [EnginePeer] = []
     ) {
         self.context = context
         self.forceHideNames = forceHideNames
@@ -111,7 +114,9 @@ public final class PeerSelectionControllerParams {
         self.hasTypeHeaders = hasTypeHeaders
         self.selectForumThreads = selectForumThreads
         self.hasCreation = hasCreation
+        self.immediatelySwitchToContacts = immediatelySwitchToContacts
         self.immediatelyActivateMultipleSelection = immediatelyActivateMultipleSelection
+        self.suggestedPeers = suggestedPeers
     }
 }
 
@@ -120,39 +125,6 @@ public enum AttachmentTextInputPanelSendMode {
     case silent
     case schedule
     case whenOnline
-}
-
-public enum PeerSelectionControllerContext {
-    public final class Custom {
-        public let accountPeerId: EnginePeer.Id
-        public let postbox: Postbox
-        public let network: Network
-        public let animationCache: AnimationCache
-        public let animationRenderer: MultiAnimationRenderer
-        public let presentationData: PresentationData
-        public let updatedPresentationData: Signal<PresentationData, NoError>
-        
-        public init(
-            accountPeerId: EnginePeer.Id,
-            postbox: Postbox,
-            network: Network,
-            animationCache: AnimationCache,
-            animationRenderer: MultiAnimationRenderer,
-            presentationData: PresentationData,
-            updatedPresentationData: Signal<PresentationData, NoError>
-        ) {
-            self.accountPeerId = accountPeerId
-            self.postbox = postbox
-            self.network = network
-            self.animationCache = animationCache
-            self.animationRenderer = animationRenderer
-            self.presentationData = presentationData
-            self.updatedPresentationData = updatedPresentationData
-        }
-    }
-    
-    case account(AccountContext)
-    case custom(Custom)
 }
 
 public protocol PeerSelectionController: ViewController {
@@ -172,5 +144,6 @@ public enum SelectivePrivacySettingsKind {
     case voiceMessages
     case bio
     case birthday
+    case savedMusic
     case giftsAutoSave
 }

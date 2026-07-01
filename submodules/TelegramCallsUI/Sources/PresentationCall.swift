@@ -1,6 +1,5 @@
 import Foundation
 import UIKit
-import Postbox
 import TelegramCore
 import SwiftSignalKit
 import Display
@@ -895,6 +894,7 @@ public final class PresentationCallImpl: PresentationCall {
                         invite: nil,
                         joinAsPeerId: nil,
                         isStream: false,
+                        streamPeerId: nil,
                         keyPair: keyPair,
                         conferenceSourceId: self.internalId,
                         isConference: true,
@@ -1081,6 +1081,7 @@ public final class PresentationCallImpl: PresentationCall {
                                         invite: nil,
                                         joinAsPeerId: nil,
                                         isStream: false,
+                                        streamPeerId: nil,
                                         keyPair: keyPair,
                                         conferenceSourceId: self.internalId,
                                         isConference: true,

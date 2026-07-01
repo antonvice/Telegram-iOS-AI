@@ -304,6 +304,7 @@ final class EditableTokenListNode: ASDisplayNode, UITextFieldDelegate {
         
         self.scrollNode = ASScrollNode()
         self.scrollNode.view.alwaysBounceVertical = true
+        self.scrollNode.view.scrollsToTop = false
         
         self.placeholderNode = ASTextNode()
         self.placeholderNode.isUserInteractionEnabled = false
@@ -312,6 +313,7 @@ final class EditableTokenListNode: ASDisplayNode, UITextFieldDelegate {
         self.placeholderNode.attributedText = NSAttributedString(string: placeholder, font: Font.regular(15.0), textColor: theme.placeholderTextColor)
         
         self.textFieldScrollNode = ASScrollNode()
+        self.textFieldScrollNode.view.scrollsToTop = false
         
         self.textFieldNode = TextFieldNode()
         self.textFieldNode.textField.font = Font.regular(15.0)
@@ -339,8 +341,6 @@ final class EditableTokenListNode: ASDisplayNode, UITextFieldDelegate {
         self.scrollNode.addSubnode(self.placeholderNode)
         self.scrollNode.addSubnode(self.textFieldScrollNode)
         self.textFieldScrollNode.addSubnode(self.textFieldNode)
-        //self.scrollNode.addSubnode(self.caretIndicatorNode)
-        self.clipsToBounds = true
         
         self.textFieldNode.textField.delegate = self
         self.textFieldNode.textField.addTarget(self, action: #selector(self.textFieldChanged(_:)), for: .editingChanged)
@@ -382,7 +382,6 @@ final class EditableTokenListNode: ASDisplayNode, UITextFieldDelegate {
         
         let sideInset: CGFloat = 12.0 + leftInset
         let verticalInset: CGFloat = 6.0
-        
         
         var animationDelay = 0.0
         var currentOffset = CGPoint(x: sideInset, y: verticalInset)
