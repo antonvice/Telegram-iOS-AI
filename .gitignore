@@ -63,6 +63,7 @@ bazel-out
 bazel-out/*
 bazel-telegram-ios
 bazel-telegram-ios/*
+bazel-*
 bazel-testlogs
 bazel-testlogs/*
 xcodeproj.bazelrc
@@ -76,6 +77,8 @@ submodules/FFMpegBinding/SharedHeaders/*
 submodules/OpenSSLEncryptionProvider/SharedHeaders/*
 submodules/TelegramCore/FlatSerialization/Sources/*
 buildServer.json
+.tgai-build/
+.tgai-ios-build.env
 .build/**
 Telegram.LSP.json
 **/.build/**

@@ -12,9 +12,11 @@ import ItemListPeerItem
 import DeviceAccess
 import TelegramStringFormatting
 import PeerNameColorItem
+import SGAI
 
 enum SettingsSection: Int, CaseIterable {
     case edit
+    case aiNize
     case phone
     case accounts
     case myProfile
@@ -202,6 +204,26 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     let hasNewSGFeatures = {
         return false
     }
+    let aiStatus = SGAIService.shared.status(account: context.account)
+    let aiStatusLabel: PeerInfoScreenDisclosureItem.Label
+    switch aiStatus.phase {
+    case .ready:
+        aiStatusLabel = .text(aiStatus.eligibleMessages > 0 ? "\(Int((aiStatus.progress * 100.0).rounded()))%" : "Ready")
+    case .indexing:
+        aiStatusLabel = .text("\(Int((aiStatus.progress * 100.0).rounded()))%")
+    case .failed:
+        aiStatusLabel = .badge("!", presentationData.theme.list.itemDestructiveColor)
+    case .notStarted, .needsConsent:
+        aiStatusLabel = .text("Setup")
+    case .downloadingModel:
+        aiStatusLabel = .text("Model")
+    case .initializingDatabase:
+        aiStatusLabel = .text("Init")
+    }
+    items[.aiNize]!.append(PeerInfoScreenDisclosureItem(id: 0, label: aiStatusLabel, text: "AI-nize Telegram", icon: PresentationResourcesSettings.swiftgram, action: {
+        interaction.openSettings(.aiNize)
+    }))
+
     let swiftgramLabel: PeerInfoScreenDisclosureItem.Label
     if hasNewSGFeatures() {
         swiftgramLabel = .titleBadge(presentationData.strings.Settings_New, presentationData.theme.list.itemAccentColor)

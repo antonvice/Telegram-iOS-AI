@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import Display
+import SGAI
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
@@ -2824,6 +2825,39 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                     |> then(loadMore)
                 )
             }
+
+            let semanticMessages: Signal<[EngineMessage], NoError>
+            if case .chats = key, !cleanFinalQuery.isEmpty, !peersFilter.contains(.doNotSearchMessages), tagMask == nil {
+                semanticMessages = SGAIService.shared.semanticSearchMessages(account: context.account, query: finalQuery, limit: 12)
+                |> map { messages in
+                    return messages.map(EngineMessage.init)
+                }
+                |> delay(0.2, queue: Queue.concurrentDefaultQueue())
+            } else {
+                semanticMessages = .single([])
+            }
+
+            let foundRemoteMessagesWithSemantic: Signal<([FoundRemoteMessages], Bool), NoError> = combineLatest(foundRemoteMessages, semanticMessages)
+            |> map { foundRemoteMessages, semanticMessages -> ([FoundRemoteMessages], Bool) in
+                guard !semanticMessages.isEmpty else {
+                    return foundRemoteMessages
+                }
+                var existingIds = Set<MessageId>()
+                for messageSet in foundRemoteMessages.0 {
+                    for message in messageSet.messages {
+                        existingIds.insert(message.id)
+                    }
+                }
+                let filteredSemanticMessages = semanticMessages.filter { message in
+                    return !existingIds.contains(message.id)
+                }
+                guard !filteredSemanticMessages.isEmpty else {
+                    return foundRemoteMessages
+                }
+                var messageSets = foundRemoteMessages.0
+                messageSets.append(FoundRemoteMessages(messages: filteredSemanticMessages, readCounters: [:], threadsData: [:], totalCount: Int32(filteredSemanticMessages.count)))
+                return (messageSets, foundRemoteMessages.1)
+            }
             
             let resolvedMessage: Signal<EngineMessage?, NoError>
             if case .savedMessagesChats = location {
@@ -2885,7 +2919,7 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
                 accountPeer,
                 foundLocalPeers,
                 foundRemotePeers,
-                foundRemoteMessages,
+                foundRemoteMessagesWithSemantic,
                 foundPublicMessages,
                 presentationDataPromise.get(),
                 searchStatePromise.get(),

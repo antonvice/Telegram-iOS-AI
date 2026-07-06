@@ -3,6 +3,7 @@ import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
+import SGAI
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -363,6 +364,13 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
         self.view.addSubview(self.edgeEffectView)
         
         self.addSubnode(self.filterContainerNode)
+        self.filterContainerNode.askPressed = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.dismissInput()
+            self.present?(sgaiAskController(context: self.context), nil)
+        }
         self.filterContainerNode.filterPressed = { [weak self] filter in
             guard let strongSelf = self else {
                 return

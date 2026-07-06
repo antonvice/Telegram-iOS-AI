@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import Display
+import SGAI
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -198,15 +199,26 @@ public final class ChatHistorySearchContainerNode: SearchDisplayControllerConten
                     let foundRemoteMessages: Signal<[EngineRawMessage], NoError> = context.engine.messages.searchMessages(location: .peer(peerId: peerId, fromId: nil, tags: tagMask, reactions: nil, threadId: threadId, minDate: nil, maxDate: nil), query: query, state: nil)
                     |> map { $0.0.messages }
                     |> delay(0.2, queue: Queue.concurrentDefaultQueue())
+
+                    let foundSemanticMessages: Signal<[EngineRawMessage], NoError> = SGAIService.shared.semanticSearchMessages(account: context.account, query: query, peerId: peerId, limit: 12)
+                    |> delay(0.2, queue: Queue.concurrentDefaultQueue())
                     
-                    signal = combineLatest(foundRemoteMessages, themeAndStringsPromise.get())
-                    |> map { messages, themeAndStrings -> ([ChatHistorySearchEntry], [EngineMessage.Id: EngineRawMessage])? in
-                        if messages.isEmpty {
+                    signal = combineLatest(foundRemoteMessages, foundSemanticMessages, themeAndStringsPromise.get())
+                    |> map { messages, semanticMessages, themeAndStrings -> ([ChatHistorySearchEntry], [EngineMessage.Id: EngineRawMessage])? in
+                        var mergedMessages = messages
+                        var existingIds = Set(messages.map { $0.id })
+                        for message in semanticMessages {
+                            if !existingIds.contains(message.id) {
+                                existingIds.insert(message.id)
+                                mergedMessages.append(message)
+                            }
+                        }
+                        if mergedMessages.isEmpty {
                             return ([], [:])
                         } else {
-                            return (messages.map { message -> ChatHistorySearchEntry in
+                            return (mergedMessages.map { message -> ChatHistorySearchEntry in
                                 return .message(message, themeAndStrings.0, themeAndStrings.1, themeAndStrings.2, themeAndStrings.3)
-                            }, Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs }))
+                            }, Dictionary(mergedMessages.map { ($0.id, $0) }, uniquingKeysWith: { lhs, _ in lhs }))
                         }
                     }
                     
@@ -392,4 +404,3 @@ public final class ChatHistorySearchContainerNode: SearchDisplayControllerConten
         return transitionNode
     }
 }
-

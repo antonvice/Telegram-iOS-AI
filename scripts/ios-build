@@ -1,0 +1,427 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCAL_ENV="${TGAI_IOS_BUILD_ENV:-"$ROOT/.tgai-ios-build.env"}"
+
+if [[ -f "$LOCAL_ENV" ]]; then
+  # shellcheck disable=SC1090
+  source "$LOCAL_ENV"
+fi
+
+TGAI_CONFIGURATION_PATH="${TGAI_CONFIGURATION_PATH:-"$ROOT/.tgai-build/configuration.json"}"
+TGAI_CACHE_DIR="${TGAI_CACHE_DIR:-"$HOME/Library/Caches/tgai/telegram-bazel-cache"}"
+TGAI_BAZEL_USER_ROOT="${TGAI_BAZEL_USER_ROOT:-"$HOME/Library/Caches/tgai/bazel-user-root"}"
+TGAI_BUILD_NUMBER="${TGAI_BUILD_NUMBER:-10000}"
+TGAI_SIGNING_MODE="${TGAI_SIGNING_MODE:-xcode}"
+TGAI_CONFIGURATION="${TGAI_CONFIGURATION:-debug_sim_arm64}"
+TGAI_DISABLE_EXTENSIONS="${TGAI_DISABLE_EXTENSIONS:-1}"
+TGAI_DISABLE_PROVISIONING_PROFILES_FOR_SIM="${TGAI_DISABLE_PROVISIONING_PROFILES_FOR_SIM:-1}"
+TGAI_PROJECT_DISABLE_PROVISIONING_PROFILES="${TGAI_PROJECT_DISABLE_PROVISIONING_PROFILES:-1}"
+TGAI_ENABLE_PARALLEL_SWIFTMODULES="${TGAI_ENABLE_PARALLEL_SWIFTMODULES:-1}"
+TGAI_OVERRIDE_XCODE_VERSION="${TGAI_OVERRIDE_XCODE_VERSION:-1}"
+TGAI_AUTO_INIT_SUBMODULES="${TGAI_AUTO_INIT_SUBMODULES:-1}"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  scripts/ios-build setup
+  scripts/ios-build deps
+  scripts/ios-build doctor
+  scripts/ios-build project
+  scripts/ios-build sim
+  scripts/ios-build device
+  scripts/ios-build release-sim
+  scripts/ios-build release
+  scripts/ios-build install
+  scripts/ios-build launch
+  scripts/ios-build run
+  scripts/ios-build clean
+  scripts/ios-build clean-cache
+
+Defaults:
+  sim builds debug_sim_arm64, app target only, no provisioning profiles.
+  device builds debug_arm64, app target only, with your configured signing mode.
+  release builds release_arm64 and writes artifacts to build/artifacts-ios.
+
+Local configuration lives in .tgai-ios-build.env and .tgai-build/configuration.json.
+Both are ignored by git.
+EOF
+}
+
+resolve_path() {
+  local value="$1"
+  if [[ "$value" = /* ]]; then
+    printf '%s\n' "$value"
+  else
+    printf '%s/%s\n' "$ROOT" "$value"
+  fi
+}
+
+CONFIG_PATH="$(resolve_path "$TGAI_CONFIGURATION_PATH")"
+CACHE_DIR="$(resolve_path "$TGAI_CACHE_DIR")"
+BAZEL_USER_ROOT="$(resolve_path "$TGAI_BAZEL_USER_ROOT")"
+
+write_setup() {
+  mkdir -p "$ROOT/.tgai-build"
+  if [[ ! -f "$CONFIG_PATH" ]]; then
+    local random_id
+    random_id="$(openssl rand -hex 4)"
+    cat > "$CONFIG_PATH" <<EOF
+{
+  "bundle_id": "org.local.tgai.$random_id.Swiftgram",
+  "api_id": "0",
+  "api_hash": "0",
+  "team_id": "",
+  "app_center_id": "0",
+  "is_internal_build": "true",
+  "is_appstore_build": "false",
+  "appstore_id": "0",
+  "app_specific_url_scheme": "tg",
+  "premium_iap_product_id": "",
+  "enable_siri": false,
+  "enable_icloud": false,
+  "sg_config": ""
+}
+EOF
+  fi
+
+  if [[ ! -f "$LOCAL_ENV" ]]; then
+    umask 077
+    cat > "$LOCAL_ENV" <<EOF
+# Local iOS build preferences. This file is ignored by git.
+TGAI_CONFIGURATION_PATH="$CONFIG_PATH"
+TGAI_CACHE_DIR="$CACHE_DIR"
+TGAI_BAZEL_USER_ROOT="$BAZEL_USER_ROOT"
+TGAI_BUILD_NUMBER=10000
+
+# xcode: use Apple IDs/certs already configured in Xcode/Keychain.
+# directory: set TGAI_CODESIGNING_INFORMATION_PATH to a local signing-data folder.
+# git: set TGAI_GIT_CODESIGNING_REPOSITORY and TGAI_GIT_CODESIGNING_TYPE.
+TGAI_SIGNING_MODE=xcode
+
+# Fast local loop defaults.
+TGAI_DISABLE_EXTENSIONS=1
+TGAI_DISABLE_PROVISIONING_PROFILES_FOR_SIM=1
+TGAI_PROJECT_DISABLE_PROVISIONING_PROFILES=1
+TGAI_ENABLE_PARALLEL_SWIFTMODULES=1
+TGAI_OVERRIDE_XCODE_VERSION=1
+TGAI_AUTO_INIT_SUBMODULES=1
+
+# Optional keychain unlock. Store the password in macOS Keychain, not in this file.
+# TGAI_KEYCHAIN_PATH="\$HOME/Library/Keychains/login.keychain-db"
+# TGAI_KEYCHAIN_PASSWORD_COMMAND='security find-generic-password -w -s tgai-build-keychain -a "$USER"'
+
+# Optional local signing data mode.
+# TGAI_CODESIGNING_INFORMATION_PATH="\$HOME/telegram-codesigning"
+
+# Optional encrypted git signing mode.
+# TGAI_GIT_CODESIGNING_REPOSITORY="git@github.com:you/signing.git"
+# TGAI_GIT_CODESIGNING_TYPE=development
+# TGAI_GIT_CODESIGNING_USE_CURRENT=1
+# TGAI_CODESIGNING_GIT_PASSWORD_COMMAND='security find-generic-password -w -s tgai-codesigning-git -a "$USER"'
+# TGAI_CODESIGNING_PRIVATE_KEY_PATH="\$HOME/.ssh/id_ed25519"
+EOF
+    chmod 600 "$LOCAL_ENV"
+  fi
+
+  echo "Created local build config:"
+  echo "  $LOCAL_ENV"
+  echo "  $CONFIG_PATH"
+  echo
+  echo "For a runnable Telegram login, edit $CONFIG_PATH with real api_id, api_hash, and team_id."
+  echo "For compile-only simulator checks, the generated defaults are enough. Then run:"
+  echo "  scripts/ios-build sim"
+}
+
+unlock_keychain_if_configured() {
+  if [[ -z "${TGAI_KEYCHAIN_PATH:-}" ]]; then
+    return
+  fi
+  if [[ -z "${TGAI_KEYCHAIN_PASSWORD_COMMAND:-}" ]]; then
+    echo "TGAI_KEYCHAIN_PATH is set, but TGAI_KEYCHAIN_PASSWORD_COMMAND is not." >&2
+    exit 1
+  fi
+  local password
+  password="$(eval "$TGAI_KEYCHAIN_PASSWORD_COMMAND")"
+  security unlock-keychain -p "$password" "$TGAI_KEYCHAIN_PATH"
+  security set-keychain-settings -lut 21600 "$TGAI_KEYCHAIN_PATH"
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$TGAI_KEYCHAIN_PATH" >/dev/null 2>&1 || true
+}
+
+prepare_signing_environment() {
+  if [[ -n "${TGAI_CODESIGNING_GIT_PASSWORD_COMMAND:-}" && -z "${TELEGRAM_CODESIGNING_GIT_PASSWORD:-}" ]]; then
+    TELEGRAM_CODESIGNING_GIT_PASSWORD="$(eval "$TGAI_CODESIGNING_GIT_PASSWORD_COMMAND")"
+    export TELEGRAM_CODESIGNING_GIT_PASSWORD
+  fi
+  if [[ -n "${TGAI_CODESIGNING_PRIVATE_KEY_PATH:-}" && -z "${TELEGRAM_CODESIGNING_PRIVATE_KEY:-}" ]]; then
+    TELEGRAM_CODESIGNING_PRIVATE_KEY="$(cat "$(resolve_path "$TGAI_CODESIGNING_PRIVATE_KEY_PATH")")"
+    export TELEGRAM_CODESIGNING_PRIVATE_KEY
+  fi
+}
+
+make_global_args=()
+build_global_args() {
+  make_global_args=(python3 "$ROOT/build-system/Make/Make.py")
+  if [[ -n "${TGAI_BAZEL:-}" ]]; then
+    make_global_args+=(--bazel "$(resolve_path "$TGAI_BAZEL")")
+  fi
+  if [[ -n "${TGAI_CACHE_HOST:-}" ]]; then
+    make_global_args+=(--cacheHost "$TGAI_CACHE_HOST")
+  else
+    mkdir -p "$CACHE_DIR"
+    make_global_args+=(--cacheDir "$CACHE_DIR")
+  fi
+  mkdir -p "$BAZEL_USER_ROOT"
+  make_global_args+=(--bazelUserRoot "$BAZEL_USER_ROOT")
+  if [[ "$TGAI_OVERRIDE_XCODE_VERSION" == "1" ]]; then
+    make_global_args+=(--overrideXcodeVersion)
+  fi
+  if [[ "${TGAI_OVERRIDE_BAZEL_VERSION:-0}" == "1" ]]; then
+    make_global_args+=(--overrideBazelVersion)
+  fi
+}
+
+signing_args=()
+build_signing_args() {
+  signing_args=(--configurationPath "$CONFIG_PATH")
+  case "$TGAI_SIGNING_MODE" in
+    xcode)
+      signing_args+=(--xcodeManagedCodesigning)
+      ;;
+    directory)
+      if [[ -z "${TGAI_CODESIGNING_INFORMATION_PATH:-}" ]]; then
+        echo "TGAI_SIGNING_MODE=directory requires TGAI_CODESIGNING_INFORMATION_PATH." >&2
+        exit 1
+      fi
+      signing_args+=(--codesigningInformationPath "$(resolve_path "$TGAI_CODESIGNING_INFORMATION_PATH")")
+      ;;
+    git)
+      if [[ -z "${TGAI_GIT_CODESIGNING_REPOSITORY:-}" || -z "${TGAI_GIT_CODESIGNING_TYPE:-}" ]]; then
+        echo "TGAI_SIGNING_MODE=git requires TGAI_GIT_CODESIGNING_REPOSITORY and TGAI_GIT_CODESIGNING_TYPE." >&2
+        exit 1
+      fi
+      signing_args+=(--gitCodesigningRepository "$TGAI_GIT_CODESIGNING_REPOSITORY" --gitCodesigningType "$TGAI_GIT_CODESIGNING_TYPE")
+      if [[ "${TGAI_GIT_CODESIGNING_USE_CURRENT:-1}" == "1" ]]; then
+        signing_args+=(--gitCodesigningUseCurrent)
+      fi
+      ;;
+    *)
+      echo "Unknown TGAI_SIGNING_MODE: $TGAI_SIGNING_MODE" >&2
+      exit 1
+      ;;
+  esac
+}
+
+require_config() {
+  if [[ ! -f "$CONFIG_PATH" ]]; then
+    echo "Missing $CONFIG_PATH. Run scripts/ios-build setup first." >&2
+    exit 1
+  fi
+}
+
+submodules_ready() {
+  git -C "$ROOT" submodule status --recursive | awk '$1 ~ /^-/ { missing = 1 } END { exit missing ? 1 : 0 }'
+}
+
+ensure_submodules() {
+  if submodules_ready; then
+    return
+  fi
+  if [[ "$TGAI_AUTO_INIT_SUBMODULES" != "1" ]]; then
+    echo "Some git submodules are not initialized. Run scripts/ios-build deps." >&2
+    exit 1
+  fi
+  echo "Initializing git submodules..."
+  (cd "$ROOT" && git submodule update --init --recursive)
+}
+
+deps() {
+  (cd "$ROOT" && git submodule update --init --recursive)
+}
+
+run_build() {
+  local configuration="$1"
+  require_config
+  ensure_submodules
+  unlock_keychain_if_configured
+  prepare_signing_environment
+  build_global_args
+  build_signing_args
+
+  local args=(build "${signing_args[@]}" --buildNumber "$TGAI_BUILD_NUMBER" --configuration "$configuration" --target "${TGAI_TARGET:-Telegram/Swiftgram}")
+  if [[ "$TGAI_DISABLE_EXTENSIONS" == "1" ]]; then
+    args+=(--disableExtensions)
+  fi
+  if [[ "$configuration" == *"_sim_"* && "$TGAI_DISABLE_PROVISIONING_PROFILES_FOR_SIM" == "1" ]]; then
+    args+=(--disableProvisioningProfiles)
+  fi
+  if [[ "$TGAI_ENABLE_PARALLEL_SWIFTMODULES" == "1" ]]; then
+    args+=(--enableParallelSwiftmoduleGeneration)
+  fi
+  if [[ "$configuration" == "release_arm64" || "$configuration" == "release_sim_arm64" ]]; then
+    args+=(--outputBuildArtifactsPath "$ROOT/build/artifacts-ios")
+  fi
+
+  echo "Building $configuration with cache:"
+  echo "  cache: $CACHE_DIR"
+  echo "  user root: $BAZEL_USER_ROOT"
+  "${make_global_args[@]}" "${args[@]}"
+}
+
+run_project() {
+  require_config
+  ensure_submodules
+  unlock_keychain_if_configured
+  prepare_signing_environment
+  build_global_args
+  build_signing_args
+
+  local args=(generateProject "${signing_args[@]}" --buildNumber "$TGAI_BUILD_NUMBER" --target Telegram)
+  if [[ "$TGAI_DISABLE_EXTENSIONS" == "1" ]]; then
+    args+=(--disableExtensions)
+  fi
+  if [[ "$TGAI_PROJECT_DISABLE_PROVISIONING_PROFILES" == "1" ]]; then
+    args+=(--disableProvisioningProfiles)
+  fi
+
+  "${make_global_args[@]}" "${args[@]}"
+}
+
+unpacked_app_path() {
+  local ipa_path="${TGAI_IPA_PATH:-"$ROOT/bazel-bin/Telegram/Swiftgram.ipa"}"
+  local unpack_dir="${TGAI_SIM_UNPACK_DIR:-"/tmp/tgai-swiftgram"}"
+  if [[ ! -f "$ipa_path" ]]; then
+    echo "Missing $ipa_path. Run scripts/ios-build sim first." >&2
+    exit 1
+  fi
+  rm -rf "$unpack_dir"
+  mkdir -p "$unpack_dir"
+  unzip -q "$ipa_path" -d "$unpack_dir"
+  local app_path
+  app_path="$(find "$unpack_dir/Payload" -maxdepth 1 -name '*.app' -print -quit)"
+  if [[ -z "$app_path" ]]; then
+    echo "Could not find .app inside $ipa_path." >&2
+    exit 1
+  fi
+  printf '%s\n' "$app_path"
+}
+
+bundle_id_for_app() {
+  /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$1/Info.plist"
+}
+
+ensure_booted_simulator() {
+  open -a Simulator
+  xcrun simctl bootstatus booted -b
+}
+
+install_sim_app() {
+  local app_path
+  app_path="$(unpacked_app_path)"
+  ensure_booted_simulator
+  xcrun simctl install booted "$app_path"
+  echo "Installed $(bundle_id_for_app "$app_path")"
+}
+
+launch_sim_app() {
+  local app_path bundle_id
+  app_path="$(unpacked_app_path)"
+  bundle_id="$(bundle_id_for_app "$app_path")"
+  ensure_booted_simulator
+  xcrun simctl install booted "$app_path"
+  xcrun simctl launch booted "$bundle_id"
+}
+
+doctor() {
+  echo "Root: $ROOT"
+  echo "Env: $LOCAL_ENV"
+  echo "Config: $CONFIG_PATH"
+  echo "Cache: $CACHE_DIR"
+  echo "Bazel user root: $BAZEL_USER_ROOT"
+  echo
+  python3 --version
+  xcode-select -p || true
+  xcodebuild -version || true
+  if xcrun --find metal >/dev/null 2>&1; then
+    echo "Metal compiler: $(xcrun --find metal)"
+  else
+    echo "Metal compiler missing. Run: xcodebuild -downloadComponent MetalToolchain"
+  fi
+  echo
+  if [[ -f "$CONFIG_PATH" ]]; then
+    if grep -q "{!" "$CONFIG_PATH"; then
+      echo "Config still has placeholders. Edit $CONFIG_PATH before building."
+    else
+      echo "Config looks filled in."
+    fi
+  else
+    echo "Config missing. Run scripts/ios-build setup."
+  fi
+  echo
+  if compgen -G "$ROOT/build-input/bazel-*" >/dev/null; then
+    ls -1 "$ROOT"/build-input/bazel-*
+  else
+    echo "Pinned Bazel is not downloaded yet. The first build will download it into build-input/."
+  fi
+  if submodules_ready; then
+    echo "Git submodules are initialized."
+  else
+    echo "Some git submodules are missing. Run scripts/ios-build deps."
+  fi
+  echo
+  security find-identity -v -p codesigning 2>/dev/null | head -10 || true
+}
+
+command="${1:-sim}"
+case "$command" in
+  setup)
+    write_setup
+    ;;
+  deps)
+    deps
+    ;;
+  doctor)
+    doctor
+    ;;
+  project)
+    run_project
+    ;;
+  sim)
+    run_build debug_sim_arm64
+    ;;
+  device)
+    run_build debug_arm64
+    ;;
+  release-sim)
+    run_build release_sim_arm64
+    ;;
+  release)
+    run_build release_arm64
+    ;;
+  install)
+    install_sim_app
+    ;;
+  launch)
+    launch_sim_app
+    ;;
+  run)
+    run_build debug_sim_arm64
+    launch_sim_app
+    ;;
+  clean)
+    build_global_args
+    "${make_global_args[@]}" clean
+    ;;
+  clean-cache)
+    echo "Removing $CACHE_DIR and $BAZEL_USER_ROOT"
+    rm -rf "$CACHE_DIR" "$BAZEL_USER_ROOT"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
+esac

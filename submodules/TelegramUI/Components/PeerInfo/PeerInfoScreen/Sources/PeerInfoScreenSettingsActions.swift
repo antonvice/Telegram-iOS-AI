@@ -1,4 +1,5 @@
 import SGStrings
+import SGAI
 import SGSettingsUI
 import Foundation
 import UIKit
@@ -102,6 +103,8 @@ extension PeerInfoScreenNode {
         case .chatFolders:
             let controller = self.context.sharedContext.makeFilterSettingsController(context: self.context, modal: false, scrollToTags: false, dismissed: nil)
             push(controller)
+        case .aiNize:
+            push(sgaiSetupController(context: self.context))
         case .notificationsAndSounds:
             if let settings = self.data?.globalSettings {
                 push(notificationsAndSoundsController(context: self.context, exceptionsList: settings.notificationExceptions))

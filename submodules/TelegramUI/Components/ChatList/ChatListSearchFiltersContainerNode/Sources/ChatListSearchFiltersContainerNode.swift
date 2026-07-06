@@ -11,6 +11,7 @@ import ComponentDisplayAdapters
 
 public enum ChatListSearchFilterEntryId: Hashable {
     case filter(Int64)
+    case ask
 }
 
 public enum ChatListSearchFilterEntry: Equatable {
@@ -31,8 +32,10 @@ public final class ChatListSearchFiltersContainerNode: ASDisplayNode {
     private let scrollNode: ASScrollNode
     private let selectionView: UIImageView
     private var itemNodes: [ChatListSearchFilterEntryId: ItemNode] = [:]
+    private var askItemNode: ItemNode?
     
     public var filterPressed: ((ChatListSearchFilter) -> Void)?
+    public var askPressed: (() -> Void)?
 
     private var currentParams: (size: CGSize, sideInset: CGFloat, filters: [ChatListSearchFilterEntry], selectedFilter: ChatListSearchFilterEntryId?, transitionFraction: CGFloat, presentationData: PresentationData)?
         
@@ -61,6 +64,11 @@ public final class ChatListSearchFiltersContainerNode: ASDisplayNode {
         
         self.backgroundView.contentView.addSubview(self.scrollNode.view)
         self.scrollNode.view.addSubview(self.selectionView)
+
+        let askItemNode = ItemNode(pressed: { [weak self] in
+            self?.askPressed?()
+        })
+        self.askItemNode = askItemNode
     }
         
     public func cancelAnimations() {
@@ -120,8 +128,12 @@ public final class ChatListSearchFiltersContainerNode: ASDisplayNode {
                     displayNewBadge = displayGlobalPostsNewBadge
                 }
                 
-                itemNode.update(type: type, displayNewBadge: displayNewBadge, presentationData: presentationData, selectionFraction: selectionFraction, transition: itemNodeTransition)
+                itemNode.update(content: .filter(type), displayNewBadge: displayNewBadge, presentationData: presentationData, selectionFraction: selectionFraction, transition: itemNodeTransition)
             }
+        }
+
+        if let askItemNode = self.askItemNode {
+            askItemNode.update(content: .ask, displayNewBadge: false, presentationData: presentationData, selectionFraction: 0.0, transition: transition)
         }
         
         var updated = false
@@ -161,6 +173,18 @@ public final class ChatListSearchFiltersContainerNode: ASDisplayNode {
             tabSizes.append((filter.id, paneNodeSize, itemNode, wasAdded))
             totalRawTabSize += paneNodeSize.width
         }
+        if let askItemNode = self.askItemNode {
+            let wasAdded = askItemNode.supernode == nil
+            var itemNodeTransition = transition
+            if wasAdded {
+                itemNodeTransition = .immediate
+                self.scrollNode.addSubnode(askItemNode)
+            }
+            let paneNodeWidth = askItemNode.updateLayout(height: size.height, transition: itemNodeTransition)
+            let paneNodeSize = CGSize(width: paneNodeWidth, height: size.height)
+            tabSizes.append((.ask, paneNodeSize, askItemNode, wasAdded))
+            totalRawTabSize += paneNodeSize.width
+        }
         
         let minSpacing: CGFloat = 24.0
         var spacing = minSpacing
@@ -180,7 +204,7 @@ public final class ChatListSearchFiltersContainerNode: ASDisplayNode {
         }
         longTitlesWidth += resolvedSideInset
         
-        if longTitlesWidth < size.width && hasSelection {
+        if longTitlesWidth < size.width && hasSelection && tabSizes.count > 1 {
             spacing = (size.width - titlesWidth - resolvedSideInset * 2.0) / CGFloat(tabSizes.count - 1)
         }
         
